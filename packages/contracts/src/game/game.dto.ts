@@ -36,6 +36,7 @@ export interface GameModuleListItemDto {
   templateName: string | null;
   status: ModuleStatusDto;
   createdBy: string;
+  latestVersionId: string | null;
   latestVersion: string | null;
   latestVersionStatus: VersionStatusDto | null;
   publishedVersionId: string | null;

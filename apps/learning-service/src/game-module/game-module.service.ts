@@ -335,6 +335,7 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
         templateName: row.template?.name ?? null,
         status: PRISMA_TO_DTO_MODULE_STATUS[row.status],
         createdBy: row.createdBy,
+        latestVersionId: latest?.id ?? null,
         latestVersion: latest?.version ?? null,
         latestVersionStatus: latest ? PRISMA_TO_DTO_VERSION_STATUS[latest.status] : null,
         publishedVersionId: published?.id ?? null,

@@ -8,6 +8,50 @@ import type { R2StorageService } from '../storage/r2-storage.service';
 import { GameModuleService } from './game-module.service';
 
 describe('GameModuleService (v1.1.0)', () => {
+  it('listModules: mengembalikan latestVersionId untuk modul berstatus DRAFT agar Studio FE tidak perlu request tambahan', async () => {
+    const prismaMock = {
+      gameModule: {
+        findMany: async () => [
+          {
+            id: 'mod-draft-1',
+            slug: 'kuis-draft',
+            name: 'Kuis Draft',
+            description: null,
+            source: ModuleSource.TEMPLATE,
+            templateId: 'multiple_choice',
+            status: ModuleStatus.DRAFT,
+            createdBy: 'teacher-1',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            template: { name: 'Multiple Choice' },
+            versions: [
+              {
+                id: 'ver-draft-uuid-123',
+                version: '1.0.0',
+                status: VersionStatus.DRAFT,
+              },
+            ],
+          },
+        ],
+        count: async () => 1,
+      },
+    } as unknown as PrismaService;
+
+    const service = new GameModuleService(
+      prismaMock,
+      {} as unknown as AssetService,
+      {} as unknown as R2StorageService,
+    );
+
+    const res = await service.listModules(
+      { page: 1, limit: 20 },
+      { userId: 'teacher-1', role: 'teacher' },
+    );
+
+    assert.equal(res.items[0]?.latestVersionId, 'ver-draft-uuid-123');
+    assert.equal(res.items[0]?.publishedVersionId, null);
+  });
+
   it('FR-20b: mengizinkan guru (teacher) membuat modul jalur custom dan menginisialisasi berkas kerangka kosong di Monaco', async () => {
     const seededPaths: Array<{ path: string; content: string }> = [];
 
