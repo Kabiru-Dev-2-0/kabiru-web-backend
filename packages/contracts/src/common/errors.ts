@@ -14,12 +14,19 @@ export const ERROR_CODES = [
   'AUTH_EMAIL_TAKEN',
   'AUTH_INVALID_CREDENTIALS',
   'AUTH_INVALID_TOKEN',
+  'AUTH_ACCOUNT_INACTIVE',
+  'AUTH_EMAIL_NOT_VERIFIED',
+  'AUTH_GOOGLE_NOT_CONFIGURED',
+  'AUTH_GOOGLE_EXCHANGE_FAILED',
+  'AUTH_GOOGLE_INVALID_TOKEN',
+  'AUTH_GOOGLE_INVALID_PROFILE',
+  'AUTH_GOOGLE_NOT_ALLOWED_FOR_ROLE',
   'USER_PROFILE_NOT_FOUND',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-export type ServiceErrorHttpStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 504;
+export type ServiceErrorHttpStatus = 400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 503 | 504;
 
 export interface ApiErrorDetail {
   field: string;
