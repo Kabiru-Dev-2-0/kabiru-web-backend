@@ -16,11 +16,23 @@ export interface RefreshRequest {
     refreshToken: string;
 }
 
+export interface LogoutRequest {
+    refreshToken: string;
+}
+
+export interface GoogleAuthRequest {
+    /** Authorization code dari Google Sign-In frontend (flow: 'auth-code'). */
+    code: string;
+    /** Opsional: override redirect_uri jika frontend memakai redirect mode (harus cocok dengan whitelist). Default: 'postmessage'. */
+    redirectUri?: string;
+}
+
 export interface AuthTokenPayload {
     sub: string;
     userId: string;
     role: UserRole;
     type: 'access' | 'refresh';
+    jti?: string;
 }
 
 export interface AuthSuccessResponse {
@@ -29,6 +41,13 @@ export interface AuthSuccessResponse {
     accessToken: string;
     refreshToken: string;
     expiresIn: number;
+}
+
+export interface GoogleAuthSuccessResponse extends AuthSuccessResponse {
+    email: string;
+    fullName: string;
+    avatarUrl?: string | null;
+    isNewUser: boolean;
 }
 
 export interface VerifyTokenRequest {

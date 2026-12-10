@@ -61,13 +61,36 @@ services:
     networks:
       - kabiru_internal
 
+  auth-migrate:
+    image: ghcr.io/${GHCR_OWNER:-kabiru-dev-2-0}/kabiru-auth-service:${IMAGE_TAG:-main}
+    profiles: ["tools"]
+    command: ["bun", "run", "prisma:deploy"]
+    environment:
+      NODE_ENV: production
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:?AUTH_DATABASE_URL wajib diisi di .env VPS}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - kabiru_internal
+
   auth-service:
     image: ghcr.io/${GHCR_OWNER:-kabiru-dev-2-0}/kabiru-auth-service:${IMAGE_TAG:-main}
     restart: unless-stopped
     environment:
       NODE_ENV: production
       SERVICE_PORT: 4011
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:?AUTH_DATABASE_URL wajib diisi di .env VPS}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET wajib diisi di .env VPS}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET wajib diisi di .env VPS}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?TOKEN_ENCRYPTION_KEY wajib diisi di .env VPS}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-postmessage}
+      GOOGLE_ALLOWED_REDIRECT_URIS: ${GOOGLE_ALLOWED_REDIRECT_URIS:-postmessage}
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - kabiru_internal
 

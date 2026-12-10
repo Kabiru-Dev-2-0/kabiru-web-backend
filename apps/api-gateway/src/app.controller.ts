@@ -52,6 +52,7 @@ const AI_PATTERNS = {
 
 const RPC_TIMEOUTS = {
   auth: 3000,
+  authOAuth: 10000,
   user: 3000,
   learningRead: 4000,
   learningWrite: 8000,
@@ -448,6 +449,58 @@ export class AppController {
   @Post('auth/refresh')
   refresh(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
     return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.REFRESH, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/logout')
+  logout(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.LOGOUT, body, RPC_TIMEOUTS.auth);
+  }
+
+  /**
+   * POST /v1/auth/google (Opsi B: SPA Authorization Code Flow)
+   * Menukar authorization code dari Google Sign-In frontend menjadi token Kabiru,
+   * menyimpan token Google terenkripsi di auth-service, dan menyinkronkan profil ke user-service.
+   */
+  @Post('auth/google')
+  async googleAuth(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const authResult = await sendTo<{
+      userId: string;
+      email: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      role: UserRole;
+      accessToken: string;
+      refreshToken: string;
+      expiresIn: number;
+      isNewUser: boolean;
+    }>(
+      this.authClient,
+      AUTH_PATTERNS.GOOGLE_AUTH,
+      body,
+      this.buildMeta(headers),
+      RPC_TIMEOUTS.authOAuth,
+    );
+
+    // Orkestrasi profil user di user-service secara idempotent (membuat profil jika belum ada)
+    try {
+      await sendTo<unknown>(
+        this.userClient,
+        USER_PATTERNS.PROFILE_CREATE,
+        {
+          userId: authResult.userId,
+          fullName: authResult.fullName,
+          avatarUrl: authResult.avatarUrl ?? null,
+          role: authResult.role,
+        },
+        this.buildMeta(headers, { userId: authResult.userId, role: authResult.role }),
+        RPC_TIMEOUTS.user,
+      );
+    } catch (err) {
+      console.warn('[Gateway] Gagal sinkronisasi profil user Google:', err);
+    }
+
+    return formatSuccessResponse(requestId, authResult);
   }
 
   // ==========================================
