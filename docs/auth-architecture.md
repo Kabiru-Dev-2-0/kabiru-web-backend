@@ -169,7 +169,8 @@ sequenceDiagram
 
 | Method | Endpoint | Akses | Request Body | Fungsi |
 |---|---|---|---|---|
-| `POST` | `/v1/auth/register` | Publik | `{ email, password, fullName }` | Registrasi akun baru (role otomatis `student`) + sinkronisasi profil. |
+| `POST` | `/v1/auth/register` | Publik | `{ email, password, username, schoolName?, educationLevel?, avatarUrl? }` | Registrasi akun baru (role otomatis `student`) + sinkronisasi profil. |
+| `GET` | `/v1/auth/username-availability?username=...` | Publik | — | Memeriksa ketersediaan username (case-insensitive). |
 | `POST` | `/v1/auth/login` | Publik | `{ email, password }` | Login dengan email & password. |
 | `POST` | `/v1/auth/google` | Publik | `{ code, redirectUri? }` | Login / registrasi dengan Google Authorization Code (Opsi B) + simpan token Google terenkripsi. |
 | `POST` | `/v1/auth/refresh` | Publik | `{ refreshToken }` | Rotasi refresh token → pasangan `accessToken` & `refreshToken` baru. |
@@ -184,6 +185,7 @@ sequenceDiagram
 - `403 AUTH_GOOGLE_NOT_ALLOWED_FOR_ROLE` — Akun dashboard (`teacher`/`developer`/`admin`) mencoba login via Google OAuth.
 - `403 AUTH_ACCOUNT_INACTIVE` — Akun dinonaktifkan (`is_active = false`) atau dihapus (`deleted_at != null`).
 - `409 AUTH_EMAIL_TAKEN` — Email sudah terdaftar saat registrasi lokal.
+- `409 AUTH_USERNAME_TAKEN` — Username sudah digunakan saat registrasi lokal.
 - `503 AUTH_GOOGLE_NOT_CONFIGURED` — Env `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` belum terpasang.
 
 ---

@@ -3,8 +3,20 @@ import type { UserRole } from '../common/envelope';
 export interface RegisterRequest {
     email: string;
     password: string;
-    fullName: string;
+    username: string;
+    schoolName?: string | null;
+    educationLevel?: string | null;
+    avatarUrl?: string | null;
     role?: UserRole;
+}
+
+export interface CheckUsernameAvailabilityRequest {
+    username: string;
+}
+
+export interface UsernameAvailabilityResponse {
+    username: string;
+    available: boolean;
 }
 
 export interface LoginRequest {
