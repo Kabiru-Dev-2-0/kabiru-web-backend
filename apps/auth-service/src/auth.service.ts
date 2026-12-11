@@ -7,6 +7,7 @@ import {
   createServiceError,
   type AdminCreateUserRequest,
   type AuthSuccessResponse,
+  type CheckUsernameAvailabilityRequest,
   type GoogleAuthRequest,
   type GoogleAuthSuccessResponse,
   type ListUsersQueryDto,
@@ -17,6 +18,7 @@ import {
   type UpdateUserRoleRequest,
   type VerifyTokenRequest,
   type VerifyTokenResponse,
+  type UsernameAvailabilityResponse,
 } from '@kabiru/contracts';
 import { PrismaService } from './prisma/prisma.service';
 import { TokenService } from './token/token.service';
@@ -41,17 +43,29 @@ export class AuthService {
   ): Promise<AuthSuccessResponse> {
     const email = payload.email?.trim().toLowerCase();
     const password = payload.password;
-    const fullName = payload.fullName?.trim();
+    const username = payload.username?.trim().toLowerCase();
+    const avatarUrl = payload.avatarUrl?.trim() || null;
 
-    if (!email || !password || !fullName) {
+    if (!email || !password || !username) {
       throw new RpcException(
         createServiceError({
           code: 'VALIDATION_ERROR',
           httpStatus: 400,
           message: 'Data pendaftaran tidak valid.',
           details: [
-            { field: 'body', reason: 'email, password, dan fullName wajib diisi.' },
+            { field: 'body', reason: 'email, password, dan username wajib diisi.' },
           ],
+        }),
+      );
+    }
+
+    if (username.length > 100) {
+      throw new RpcException(
+        createServiceError({
+          code: 'VALIDATION_ERROR',
+          httpStatus: 400,
+          message: 'Username terlalu panjang.',
+          details: [{ field: 'username', reason: 'maksimal 100 karakter' }],
         }),
       );
     }
@@ -93,6 +107,21 @@ export class AuthService {
       );
     }
 
+    const existingUsername = await this.prisma.appUser.findUnique({
+      where: { username },
+      select: { id: true },
+    });
+
+    if (existingUsername) {
+      throw new RpcException(
+        createServiceError({
+          code: 'AUTH_USERNAME_TAKEN',
+          httpStatus: 409,
+          message: 'Username sudah digunakan.',
+        }),
+      );
+    }
+
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
     // Kebijakan Keamanan (OWASP A01): registrasi publik selalu role STUDENT
@@ -101,7 +130,9 @@ export class AuthService {
         const created = await tx.appUser.create({
           data: {
             email,
-            fullName,
+            username,
+            fullName: username,
+            avatarUrl,
             passwordHash,
             role: PrismaUserRole.STUDENT,
             emailVerified: false,
@@ -127,6 +158,35 @@ export class AuthService {
       refreshToken: tokens.refreshToken,
       expiresIn: tokens.expiresIn,
     };
+  }
+
+  async checkUsernameAvailability(
+    payload: Partial<CheckUsernameAvailabilityRequest>,
+  ): Promise<UsernameAvailabilityResponse> {
+    const username = payload.username?.trim().toLowerCase();
+
+    if (!username || username.length > 100) {
+      throw new RpcException(
+        createServiceError({
+          code: 'VALIDATION_ERROR',
+          httpStatus: 400,
+          message: 'Username tidak valid.',
+          details: [
+            {
+              field: 'username',
+              reason: username ? 'maksimal 100 karakter' : 'wajib diisi',
+            },
+          ],
+        }),
+      );
+    }
+
+    const existing = await this.prisma.appUser.findUnique({
+      where: { username },
+      select: { id: true },
+    });
+
+    return { username, available: !existing };
   }
 
   async login(payload: Partial<LoginRequest>): Promise<AuthSuccessResponse> {

@@ -403,6 +403,20 @@ export class AppController {
   // AUTH
   // ==========================================
 
+  @Get('auth/username-availability')
+  checkUsernameAvailability(
+    @Query('username') username: string | undefined,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.forwardPublic(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.CHECK_USERNAME_AVAILABILITY,
+      { username },
+      RPC_TIMEOUTS.auth,
+    );
+  }
+
   @Post('auth/register')
   async register(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
     const requestId = getRequestId(headers);
@@ -427,8 +441,11 @@ export class AppController {
         USER_PATTERNS.PROFILE_CREATE,
         {
           userId: authResult.userId,
-          fullName: body.fullName,
+          fullName: body.username,
           role: authResult.role,
+          avatarUrl: body.avatarUrl,
+          schoolName: body.schoolName,
+          educationLevel: body.educationLevel,
         },
         this.buildMeta(headers, { userId: authResult.userId, role: authResult.role }),
         RPC_TIMEOUTS.user,
