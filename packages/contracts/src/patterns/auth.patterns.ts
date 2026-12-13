@@ -1,5 +1,6 @@
 export const AUTH_PATTERNS = {
   REGISTER: 'auth.register',
+  CHECK_USERNAME_AVAILABILITY: 'auth.username.checkAvailability',
   LOGIN: 'auth.login',
   REFRESH: 'auth.refresh',
   VERIFY: 'auth.verify',

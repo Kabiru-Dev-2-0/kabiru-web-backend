@@ -3,6 +3,7 @@ import { MessagePattern, Payload } from '@nestjs/microservices';
 import {
   AUTH_PATTERNS,
   type AdminCreateUserRequest,
+  type CheckUsernameAvailabilityRequest,
   type GoogleAuthRequest,
   type InternalRequest,
   type ListUsersQueryDto,
@@ -30,6 +31,13 @@ export class AppController {
   @MessagePattern(AUTH_PATTERNS.REGISTER)
   register(@Payload() rawPayload: unknown) {
     return this.authService.register(unwrapPayload<RegisterRequest>(rawPayload));
+  }
+
+  @MessagePattern(AUTH_PATTERNS.CHECK_USERNAME_AVAILABILITY)
+  checkUsernameAvailability(@Payload() rawPayload: unknown) {
+    return this.authService.checkUsernameAvailability(
+      unwrapPayload<CheckUsernameAvailabilityRequest>(rawPayload),
+    );
   }
 
   @MessagePattern(AUTH_PATTERNS.LOGIN)
