@@ -40,11 +40,87 @@ export interface GoogleAuthRequest {
 }
 
 export interface AuthTokenPayload {
-    sub: string;
-    userId: string;
-    role: UserRole;
-    type: 'access' | 'refresh';
-    jti?: string;
+  sub: string;
+  userId: string;
+  role: UserRole;
+  type: 'access' | 'refresh' | 'mfa';
+  jti?: string;
+}
+
+export interface MfaChallengeResponse {
+  mfaRequired: true;
+  mfaToken: string;
+  expiresIn: number;
+}
+
+export type LoginResponse = AuthSuccessResponse | MfaChallengeResponse;
+
+export interface AdminCreateUserRequest {
+  email: string;
+  /** Opsional: jika dikosongkan, sistem membuat akun inactive & mengirim One-Time Activation Link. */
+  password?: string;
+  fullName: string;
+  role: UserRole;
+  phone?: string | null;
+  avatarUrl?: string | null;
+  schoolName?: string | null;
+  educationLevel?: string | null;
+}
+
+export interface AdminCreateUserResponse {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  activationRequired: boolean;
+  activationExpiresAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActivateAccountRequest {
+  token: string;
+  password: string;
+}
+
+export interface ActivateAccountResponse {
+  userId: string;
+  email: string;
+  activated: true;
+}
+
+export interface AdminResendActivationRequest {
+  userId: string;
+}
+
+export interface MfaSetupRequest {
+  userId: string;
+}
+
+export interface MfaSetupResponse {
+  secret: string;
+  otpauthUrl: string;
+}
+
+export interface MfaEnableRequest {
+  userId: string;
+  code: string;
+}
+
+export interface MfaVerifyRequest {
+  mfaToken: string;
+  code: string;
+}
+
+export interface MfaDisableRequest {
+  userId: string;
+  password: string;
+  code: string;
+}
+
+export interface AdminResetMfaRequest {
+  userId: string;
 }
 
 export interface AuthSuccessResponse {
@@ -88,17 +164,6 @@ export interface UserProfileResponse {
 export interface UpdateUserRoleRequest {
     userId: string;
     role: UserRole;
-}
-
-export interface AdminCreateUserRequest {
-    email: string;
-    password: string;
-    fullName: string;
-    role: UserRole;
-    phone?: string | null;
-    avatarUrl?: string | null;
-    schoolName?: string | null;
-    educationLevel?: string | null;
 }
 
 export interface UserSummaryItemDto {

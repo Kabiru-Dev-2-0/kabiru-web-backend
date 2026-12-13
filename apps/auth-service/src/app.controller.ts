@@ -2,13 +2,20 @@ import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import {
   AUTH_PATTERNS,
+  type ActivateAccountRequest,
   type AdminCreateUserRequest,
+  type AdminResendActivationRequest,
+  type AdminResetMfaRequest,
   type CheckUsernameAvailabilityRequest,
   type GoogleAuthRequest,
   type InternalRequest,
   type ListUsersQueryDto,
   type LoginRequest,
   type LogoutRequest,
+  type MfaDisableRequest,
+  type MfaEnableRequest,
+  type MfaSetupRequest,
+  type MfaVerifyRequest,
   type RefreshRequest,
   type RegisterRequest,
   type UpdateUserRoleRequest,
@@ -87,6 +94,51 @@ export class AppController {
   adminCreateUser(@Payload() rawPayload: unknown) {
     return this.authService.adminCreateUser(
       unwrapPayload<AdminCreateUserRequest>(rawPayload),
+    );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.ACTIVATE_ACCOUNT)
+  activateAccount(@Payload() rawPayload: unknown) {
+    return this.authService.activateAccount(
+      unwrapPayload<ActivateAccountRequest>(rawPayload),
+    );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.ADMIN_RESEND_ACTIVATION)
+  adminResendActivation(@Payload() rawPayload: unknown) {
+    return this.authService.adminResendActivation(
+      unwrapPayload<AdminResendActivationRequest>(rawPayload),
+    );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.MFA_SETUP)
+  setupMfa(@Payload() rawPayload: unknown) {
+    return this.authService.setupMfa(unwrapPayload<MfaSetupRequest>(rawPayload));
+  }
+
+  @MessagePattern(AUTH_PATTERNS.MFA_ENABLE)
+  enableMfa(@Payload() rawPayload: unknown) {
+    return this.authService.enableMfa(unwrapPayload<MfaEnableRequest>(rawPayload));
+  }
+
+  @MessagePattern(AUTH_PATTERNS.MFA_VERIFY)
+  verifyMfaLogin(@Payload() rawPayload: unknown) {
+    return this.authService.verifyMfaLogin(
+      unwrapPayload<MfaVerifyRequest>(rawPayload),
+    );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.MFA_DISABLE)
+  disableMfa(@Payload() rawPayload: unknown) {
+    return this.authService.disableMfa(
+      unwrapPayload<MfaDisableRequest>(rawPayload),
+    );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.ADMIN_RESET_MFA)
+  adminResetMfa(@Payload() rawPayload: unknown) {
+    return this.authService.adminResetMfa(
+      unwrapPayload<AdminResetMfaRequest>(rawPayload),
     );
   }
 }

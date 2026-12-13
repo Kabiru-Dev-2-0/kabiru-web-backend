@@ -16,6 +16,7 @@ import { toContractRole } from '../common/role.util';
 
 const ACCESS_EXPIRES_IN_SECONDS = 15 * 60; // 15 menit
 const REFRESH_EXPIRES_IN_SECONDS = 7 * 24 * 60 * 60; // 7 hari
+const MFA_EXPIRES_IN_SECONDS = 5 * 60; // 5 menit
 
 @Injectable()
 export class TokenService {
@@ -47,6 +48,81 @@ export class TokenService {
     }
     // Di dev, bedakan dari access secret agar access token tidak bisa disalahgunakan sebagai refresh token
     return `${this.getAccessSecret()}::refresh`;
+  }
+
+  private getMfaSecret(): string {
+    const secret = process.env.JWT_MFA_SECRET?.trim();
+    if (secret) return secret;
+
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_MFA_SECRET wajib diisi pada production.');
+    }
+    return `${this.getAccessSecret()}::mfa`;
+  }
+
+    async issueMfaToken(user: {
+    id: string;
+    role: UserRole;
+  }): Promise<{ mfaToken: string; expiresIn: number }> {
+    const payload: AuthTokenPayload = {
+      sub: user.id,
+      userId: user.id,
+      role: user.role,
+      type: 'mfa',
+    };
+
+    const mfaToken = await this.jwtService.signAsync(payload, {
+      secret: this.getMfaSecret(),
+      expiresIn: MFA_EXPIRES_IN_SECONDS,
+    });
+
+    return { mfaToken, expiresIn: MFA_EXPIRES_IN_SECONDS };
+  }
+
+  async verifyMfaToken(
+    mfaToken?: string,
+  ): Promise<{ userId: string; role: UserRole }> {
+    if (!mfaToken) {
+      throw new RpcException(
+        createServiceError({
+          code: 'AUTH_INVALID_TOKEN',
+          httpStatus: 401,
+          message: 'MFA token tidak ada.',
+        }),
+      );
+    }
+
+    try {
+      const decoded = await this.jwtService.verifyAsync<AuthTokenPayload>(
+        mfaToken,
+        { secret: this.getMfaSecret() },
+      );
+
+      if (decoded.type !== 'mfa' || !decoded.userId || !decoded.role) {
+        throw new Error('Invalid token type');
+      }
+
+      return { userId: decoded.userId, role: decoded.role };
+    } catch {
+      throw new RpcException(
+        createServiceError({
+          code: 'AUTH_INVALID_TOKEN',
+          httpStatus: 401,
+          message: 'MFA token tidak valid atau telah kedaluwarsa.',
+        }),
+      );
+    }
+  }
+
+  async revokeAllUserTokens(
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const db = tx ?? this.prisma;
+    await db.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
   }
 
   async issueTokenPair(
