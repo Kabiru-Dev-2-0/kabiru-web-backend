@@ -130,6 +130,10 @@ jobs:
         if: ${{ needs.changes.outputs.learning-service == 'true' }}
         run: bun run --cwd apps/learning-service test
 
+      - name: Run Unit Tests (auth-service)
+        if: ${{ needs.changes.outputs.auth-service == 'true' }}
+        run: bun run --cwd apps/auth-service test
+
   # ============================================================================
   # STAGE 3: DOCKER BUILDX & PUSH TO GHCR (IMMUTABLE SHA TAG - MAIN ONLY)
   # ============================================================================
@@ -249,6 +253,10 @@ jobs:
             done
 
             # 5) Pisahkan Job Migrasi Database dari Startup Aplikasi
+            if [[ "${{ needs.changes.outputs.auth-service }}" == "true" ]]; then
+              echo "Running auth database migrations (prisma migrate deploy)..."
+              IMAGE_TAG="current" docker compose -f compose.prod.yaml --profile tools run --rm auth-migrate
+            fi
             if [[ "${{ needs.changes.outputs.learning-service }}" == "true" ]]; then
               echo "Running database migrations (prisma migrate deploy)..."
               IMAGE_TAG="current" docker compose -f compose.prod.yaml --profile tools run --rm learning-migrate
