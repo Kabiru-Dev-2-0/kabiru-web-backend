@@ -53,6 +53,7 @@ const AI_PATTERNS = {
 const RPC_TIMEOUTS = {
   auth: 3000,
   authOAuth: 10000,
+  authMail: 12000,
   user: 3000,
   learningRead: 4000,
   learningWrite: 8000,
@@ -758,7 +759,7 @@ export class AppController {
       AUTH_PATTERNS.ADMIN_CREATE_USER,
       body,
       this.buildMeta(headers, actor),
-      RPC_TIMEOUTS.auth,
+      RPC_TIMEOUTS.authMail,
     );
 
     try {
@@ -796,7 +797,7 @@ export class AppController {
       headers,
       AUTH_PATTERNS.ADMIN_RESEND_ACTIVATION,
       { userId },
-      { allowedRoles: ADMIN_ROLES, timeoutMs: RPC_TIMEOUTS.auth, actor },
+      { allowedRoles: ADMIN_ROLES, timeoutMs: RPC_TIMEOUTS.authMail, actor },
     );
   }
 
