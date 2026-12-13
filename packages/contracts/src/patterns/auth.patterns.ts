@@ -9,6 +9,13 @@ export const AUTH_PATTERNS = {
   UPDATE_ROLE: 'auth.user.updateRole',
   LIST_USERS: 'auth.user.list',
   ADMIN_CREATE_USER: 'auth.admin.createUser',
+  ACTIVATE_ACCOUNT: 'auth.account.activate',
+  ADMIN_RESEND_ACTIVATION: 'auth.admin.resendActivation',
+  MFA_SETUP: 'auth.mfa.setup',
+  MFA_ENABLE: 'auth.mfa.enable',
+  MFA_VERIFY: 'auth.mfa.verify',
+  MFA_DISABLE: 'auth.mfa.disable',
+  ADMIN_RESET_MFA: 'auth.admin.resetMfa',
 } as const;
 
 export type AuthPattern = (typeof AUTH_PATTERNS)[keyof typeof AUTH_PATTERNS];

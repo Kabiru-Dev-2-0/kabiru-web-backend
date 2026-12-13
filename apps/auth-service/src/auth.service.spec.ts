@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import * as bcrypt from 'bcryptjs';
 import { UserRole as PrismaUserRole } from '.prisma/auth-client';
 import { AuthService } from './auth.service';
 import type { GoogleAuthService } from './google/google-auth.service';
 import type { PrismaService } from './prisma/prisma.service';
 import type { TokenService } from './token/token.service';
+import { TotpService } from './mfa/totp.service';
+import type { MailerService } from './mail/mailer.service';
+import { TokenCryptoService } from './crypto/token-crypto.service';
+
+const defaultTotp = new TotpService();
+const defaultCrypto = new TokenCryptoService();
+const noopMailer = {
+  sendActivationEmail: async () => undefined,
+} as unknown as MailerService;
 
 describe('AuthService', () => {
   it('checks username availability case-insensitively', async () => {
@@ -21,6 +31,9 @@ describe('AuthService', () => {
       prisma,
       {} as TokenService,
       {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
     );
 
     assert.deepEqual(
@@ -71,6 +84,9 @@ describe('AuthService', () => {
       prisma,
       tokenService,
       {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
     );
 
     await service.register({
@@ -83,5 +99,197 @@ describe('AuthService', () => {
     assert.equal(createdData?.username, 'new.user');
     assert.equal(createdData?.fullName, 'new.user');
     assert.equal(createdData?.avatarUrl, 'https://cdn.kabiru.id/avatar.png');
+  });
+
+  it('creates an inactive user and sends an activation link when admin omits password', async () => {
+    let createdUserData: Record<string, unknown> | undefined;
+    let storedTokenHash: string | undefined;
+    let sentActivationUrl: string | undefined;
+
+    const prisma = {
+      appUser: {
+        findUnique: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          createdUserData = data;
+          return {
+            id: 'user-admin-1',
+            email: data.email,
+            fullName: data.fullName,
+            role: data.role,
+            isActive: data.isActive,
+            createdAt: new Date('2026-01-01T00:00:00.000Z'),
+            updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+          };
+        },
+      },
+      $transaction: async (
+        op: (tx: {
+          activationToken: {
+            updateMany: () => Promise<unknown>;
+            create: (args: { data: { tokenHash: string } }) => Promise<unknown>;
+          };
+        }) => Promise<unknown>,
+      ) =>
+        op({
+          activationToken: {
+            updateMany: async () => ({ count: 0 }),
+            create: async ({ data }) => {
+              storedTokenHash = data.tokenHash;
+              return data;
+            },
+          },
+        }),
+    } as unknown as PrismaService;
+
+    const mailer = {
+      sendActivationEmail: async (payload: { activationUrl: string }) => {
+        sentActivationUrl = payload.activationUrl;
+      },
+    } as unknown as MailerService;
+
+    const service = new AuthService(
+      prisma,
+      {} as TokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      mailer,
+      defaultCrypto,
+    );
+
+    const result = await service.adminCreateUser({
+      email: 'guru.baru@kabiru.id',
+      fullName: 'Guru Baru',
+      role: 'teacher',
+    });
+
+    assert.equal(result.isActive, false);
+    assert.equal(result.activationRequired, true);
+    assert.equal(createdUserData?.passwordHash, null);
+    assert.equal(createdUserData?.isActive, false);
+    assert.ok(sentActivationUrl?.includes('/activate?token='));
+    assert.ok(storedTokenHash && storedTokenHash.length === 64);
+  });
+
+  it('rejects expired or already-used activation tokens', async () => {
+    const prisma = {
+      activationToken: {
+        findUnique: async () => ({
+          id: 'tok-1',
+          userId: 'user-1',
+          usedAt: null,
+          expiresAt: new Date(Date.now() - 60_000),
+          user: { email: 'guru@kabiru.id', deletedAt: null },
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(
+      prisma,
+      {} as TokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    await assert.rejects(
+      () => service.activateAccount({ token: 'expired-token', password: 'newpassword123' }),
+      (err: unknown) => {
+        const msg = JSON.stringify(err);
+        return msg.includes('AUTH_ACTIVATION_TOKEN_EXPIRED');
+      },
+    );
+  });
+
+  it('returns mfaRequired challenge on login when user has MFA enabled', async () => {
+    const passwordHash = await bcrypt.hash('password123', 4);
+    const prisma = {
+      appUser: {
+        findFirst: async () => ({
+          id: 'admin-1',
+          email: 'admin@kabiru.id',
+          passwordHash,
+          role: PrismaUserRole.ADMIN,
+          isActive: true,
+          deletedAt: null,
+          mfaEnabled: true,
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const tokenService = {
+      issueMfaToken: async () => ({ mfaToken: 'signed-mfa-jwt', expiresIn: 300 }),
+    } as unknown as TokenService;
+
+    const service = new AuthService(
+      prisma,
+      tokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    const res = await service.login({
+      email: 'admin@kabiru.id',
+      password: 'password123',
+    });
+
+    assert.deepEqual(res, {
+      mfaRequired: true,
+      mfaToken: 'signed-mfa-jwt',
+      expiresIn: 300,
+    });
+  });
+
+  it('verifies valid TOTP and rejects invalid TOTP on verifyMfaLogin', async () => {
+    const secret = defaultTotp.generateSecret();
+    const mfaSecretEnc = defaultCrypto.encrypt(secret);
+    const validCode = defaultTotp.generateCode(secret);
+
+    const prisma = {
+      appUser: {
+        findUnique: async () => ({
+          id: 'admin-1',
+          role: PrismaUserRole.ADMIN,
+          isActive: true,
+          deletedAt: null,
+          mfaEnabled: true,
+          mfaSecretEnc,
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const tokenService = {
+      verifyMfaToken: async () => ({ userId: 'admin-1', role: 'admin' }),
+      issueTokenPair: async () => ({
+        userId: 'admin-1',
+        role: 'admin',
+        accessToken: 'acc-1',
+        refreshToken: 'ref-1',
+        expiresIn: 900,
+      }),
+    } as unknown as TokenService;
+
+    const service = new AuthService(
+      prisma,
+      tokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    await assert.rejects(
+      () => service.verifyMfaLogin({ mfaToken: 'mfa-jwt', code: '000000' }),
+      (err: unknown) => JSON.stringify(err).includes('AUTH_MFA_INVALID_CODE'),
+    );
+
+    const tokens = await service.verifyMfaLogin({
+      mfaToken: 'mfa-jwt',
+      code: validCode,
+    });
+    assert.equal(tokens.accessToken, 'acc-1');
+    assert.equal(tokens.refreshToken, 'ref-1');
   });
 });

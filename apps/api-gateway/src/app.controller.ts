@@ -473,6 +473,52 @@ export class AppController {
     return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.LOGOUT, body, RPC_TIMEOUTS.auth);
   }
 
+  @Post('auth/activate')
+  activateAccount(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.ACTIVATE_ACCOUNT, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/mfa/verify')
+  verifyMfa(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.MFA_VERIFY, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/mfa/setup')
+  async setupMfa(@Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.MFA_SETUP,
+      { userId: actor?.userId },
+      { timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
+  @Post('auth/mfa/enable')
+  async enableMfa(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.MFA_ENABLE,
+      { userId: actor?.userId, code: body.code },
+      { timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
+  @Post('auth/mfa/disable')
+  async disableMfa(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.MFA_DISABLE,
+      { userId: actor?.userId, password: body.password, code: body.code },
+      { timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
   /**
    * POST /v1/auth/google (Opsi B: SPA Authorization Code Flow)
    * Menukar authorization code dari Google Sign-In frontend menjadi token Kabiru,
@@ -736,6 +782,38 @@ export class AppController {
     }
 
     return formatSuccessResponse(requestId, authResult);
+  }
+
+  /**
+   * POST /v1/users/:userId/resend-activation (Khusus Admin)
+   * Mengirim ulang One-Time Activation Link untuk akun yang belum aktif.
+   */
+  @Post('users/:userId/resend-activation')
+  async adminResendActivation(@Param('userId') userId: string, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.ADMIN_RESEND_ACTIVATION,
+      { userId },
+      { allowedRoles: ADMIN_ROLES, timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
+  /**
+   * POST /v1/users/:userId/mfa/reset (Khusus Admin)
+   * Menonaktifkan MFA pengguna yang kehilangan perangkat dan mencabut seluruh refresh token-nya.
+   */
+  @Post('users/:userId/mfa/reset')
+  async adminResetMfa(@Param('userId') userId: string, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.ADMIN_RESET_MFA,
+      { userId },
+      { allowedRoles: ADMIN_ROLES, timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
   }
 
   // ==========================================
