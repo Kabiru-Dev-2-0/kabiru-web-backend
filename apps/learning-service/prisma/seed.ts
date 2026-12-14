@@ -29,6 +29,7 @@ export const SEED_IDS = {
   materialDraft3: '11111111-1111-4111-8111-111111111303',
   testPub1: '11111111-1111-4111-8111-111111111401',
   testDraft2: '11111111-1111-4111-8111-111111111402',
+  testPubDekomposisi: '11111111-1111-4111-8111-111111111403',
   testCasePubSample: '11111111-1111-4111-8111-111111111501',
   testCasePubHidden: '11111111-1111-4111-8111-111111111502',
   hintPubLevel1: '11111111-1111-4111-8111-111111111601',
@@ -36,6 +37,8 @@ export const SEED_IDS = {
   hintPubLevel3: '11111111-1111-4111-8111-111111111603',
   gameModuleQuiz1: '11111111-1111-4111-8111-111111111701',
   gameVersionQuiz1: '11111111-1111-4111-8111-111111111702',
+  gameModuleQuizDekomposisi: '11111111-1111-4111-8111-111111111703',
+  gameVersionQuizDekomposisi: '11111111-1111-4111-8111-111111111704',
   badgeStreakBronze: '11111111-1111-4111-8111-111111111801',
   badgeTopicMaster: '11111111-1111-4111-8111-111111111802',
   challengeStreakSma: '11111111-1111-4111-8111-111111111901',
@@ -316,6 +319,54 @@ async function main() {
       payload: { template: '(i + ___) % n' },
       answerKey: { blanks: ['k'] },
       status: ContentStatus.DRAFT,
+    },
+  });
+
+  const testPubDekomposisi = await prisma.test.upsert({
+    where: { id: SEED_IDS.testPubDekomposisi },
+    update: {
+      materialId: SEED_IDS.materialPub1,
+      number: 3,
+      title: 'Konsep Dekomposisi dalam Berpikir Komputasional',
+      questionType: 'multiple_choice',
+      prompt: 'Dekomposisi dalam berpikir komputasional adalah...',
+      points: 10,
+      difficulty: DifficultyType.EASY,
+      bloomLevel: BloomLevel.REMEMBER,
+      maxAttempts: 3,
+      payload: {
+        options: [
+          { id: 'opt-a', text: 'Menunda penyelesaian' },
+          { id: 'opt-b', text: 'Memecah masalah menjadi bagian kecil' },
+          { id: 'opt-c', text: 'Menggabungkan masalah' },
+          { id: 'opt-d', text: 'Menghindari masalah' },
+        ],
+      },
+      answerKey: { correctOptionId: 'opt-b' },
+      status: ContentStatus.PUBLISHED,
+      deletedAt: null,
+    },
+    create: {
+      id: SEED_IDS.testPubDekomposisi,
+      materialId: SEED_IDS.materialPub1,
+      number: 3,
+      title: 'Konsep Dekomposisi dalam Berpikir Komputasional',
+      questionType: 'multiple_choice',
+      prompt: 'Dekomposisi dalam berpikir komputasional adalah...',
+      points: 10,
+      difficulty: DifficultyType.EASY,
+      bloomLevel: BloomLevel.REMEMBER,
+      maxAttempts: 3,
+      payload: {
+        options: [
+          { id: 'opt-a', text: 'Menunda penyelesaian' },
+          { id: 'opt-b', text: 'Memecah masalah menjadi bagian kecil' },
+          { id: 'opt-c', text: 'Menggabungkan masalah' },
+          { id: 'opt-d', text: 'Menghindari masalah' },
+        ],
+      },
+      answerKey: { correctOptionId: 'opt-b' },
+      status: ContentStatus.PUBLISHED,
     },
   });
 
@@ -711,6 +762,97 @@ async function main() {
     data: { gameModuleVersionId: quizVersion.id },
   });
 
+  const quizModuleDekomposisi = await prisma.gameModule.upsert({
+    where: { id: SEED_IDS.gameModuleQuizDekomposisi },
+    update: {
+      slug: 'kuis-dekomposisi-berpikir-komputasional',
+      name: 'Kuis Interaktif Dekomposisi',
+      description: 'Modul kuis pilihan ganda untuk menguji pemahaman konsep dekomposisi dalam berpikir komputasional.',
+      source: ModuleSource.TEMPLATE,
+      templateId: 'multiple_choice',
+      status: ModuleStatus.ACTIVE,
+      deletedAt: null,
+    },
+    create: {
+      id: SEED_IDS.gameModuleQuizDekomposisi,
+      slug: 'kuis-dekomposisi-berpikir-komputasional',
+      name: 'Kuis Interaktif Dekomposisi',
+      description: 'Modul kuis pilihan ganda untuk menguji pemahaman konsep dekomposisi dalam berpikir komputasional.',
+      source: ModuleSource.TEMPLATE,
+      templateId: 'multiple_choice',
+      status: ModuleStatus.ACTIVE,
+      createdBy: '00000000-0000-4000-8000-000000000001',
+    },
+  });
+
+  const quizVersionDekomposisi = await prisma.gameModuleVersion.upsert({
+    where: { id: SEED_IDS.gameVersionQuizDekomposisi },
+    update: {
+      gameModuleId: quizModuleDekomposisi.id,
+      version: '1.0.0',
+      status: VersionStatus.PUBLISHED,
+      config: {
+        question: 'Dekomposisi dalam berpikir komputasional adalah...',
+        options: [
+          'Menunda penyelesaian',
+          'Memecah masalah menjadi bagian kecil',
+          'Menggabungkan masalah',
+          'Menghindari masalah',
+        ],
+        answerIndex: 1,
+        explanation:
+          'Dekomposisi adalah proses memecah masalah kompleks menjadi bagian-bagian kecil yang lebih sederhana agar mudah dianalisis dan diselesaikan.',
+      },
+      manifest: {
+        schema_version: 1,
+        name: quizModuleDekomposisi.name,
+        slug: quizModuleDekomposisi.slug,
+        version: '1.0.0',
+        source: 'template',
+        template_id: 'multiple_choice',
+        entry: { html: 'index.html', css: 'style.css', js: 'script.js' },
+        max_score: 100,
+      },
+      publishedAt: new Date(),
+      publishedBy: '00000000-0000-4000-8000-000000000001',
+    },
+    create: {
+      id: SEED_IDS.gameVersionQuizDekomposisi,
+      gameModuleId: quizModuleDekomposisi.id,
+      version: '1.0.0',
+      status: VersionStatus.PUBLISHED,
+      config: {
+        question: 'Dekomposisi dalam berpikir komputasional adalah...',
+        options: [
+          'Menunda penyelesaian',
+          'Memecah masalah menjadi bagian kecil',
+          'Menggabungkan masalah',
+          'Menghindari masalah',
+        ],
+        answerIndex: 1,
+        explanation:
+          'Dekomposisi adalah proses memecah masalah kompleks menjadi bagian-bagian kecil yang lebih sederhana agar mudah dianalisis dan diselesaikan.',
+      },
+      manifest: {
+        schema_version: 1,
+        name: quizModuleDekomposisi.name,
+        slug: quizModuleDekomposisi.slug,
+        version: '1.0.0',
+        source: 'template',
+        template_id: 'multiple_choice',
+        entry: { html: 'index.html', css: 'style.css', js: 'script.js' },
+        max_score: 100,
+      },
+      publishedAt: new Date(),
+      publishedBy: '00000000-0000-4000-8000-000000000001',
+    },
+  });
+
+  await prisma.test.update({
+    where: { id: testPubDekomposisi.id },
+    data: { gameModuleVersionId: quizVersionDekomposisi.id },
+  });
+
   // ==========================================
   // SEED KATALOG GAMIFIKASI (CHALLENGE & BADGE SMA)
   // ==========================================
@@ -825,7 +967,7 @@ async function main() {
   });
 
   console.log(
-    `Seed learning-service selesai: jenjang=[${sd.code}, ${smp.code}, ${sma.code}], topikPublished=${topicPub.id}, soalPublished=${testPub1.id}, gameTemplates=${gameTemplates.length}`,
+    `Seed learning-service selesai: jenjang=[${sd.code}, ${smp.code}, ${sma.code}], topikPublished=${topicPub.id}, soalPublished=[${testPub1.id}, ${testPubDekomposisi.id}], gameTemplates=${gameTemplates.length}`,
   );
 }
 

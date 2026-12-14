@@ -51,6 +51,7 @@ const AI_PATTERNS = {
   GENERATE: 'ai.generate',
   SUBMIT: 'ai.submit',
   HINT_GENERATE: 'ai.hint.generate',
+  CHAT_GENERATE: 'ai.chat.generate',
 } as const;
 
 const RPC_TIMEOUTS = {
@@ -1260,7 +1261,7 @@ export class AppController {
       userId: body.userId ?? actor?.userId,
     };
 
-    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType)) {
+    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType || !body.payload)) {
       try {
         const ctx = await sendTo<{
           questionType: string;
@@ -1290,6 +1291,54 @@ export class AppController {
       enrichedPayload,
       this.buildMeta(headers, actor),
       RPC_TIMEOUTS.aiHint,
+    );
+
+    return formatSuccessResponse(requestId, result);
+  }
+
+  /**
+   * POST /v1/ai/chat (Integrasi Chatbot RAG -> Learning Service -> AI Chat Service)
+   * Otomatis melengkapi konteks soal dari learning-service jika Frontend mengirimkan testId
+   * tanpa quizContext, lalu meneruskannya ke ai-service ('ai.chat.generate').
+   */
+  @Post('ai/chat')
+  async aiGenerateChat(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+
+    let enrichedPayload: Record<string, unknown> = {
+      ...body,
+      userId: body.userId ?? actor?.userId,
+    };
+
+    if (typeof body.testId === 'string' && !body.quizContext) {
+      try {
+        const ctx = await sendTo<{
+          questionType: string;
+          prompt: string;
+          payload: Record<string, unknown> | null;
+        }>(
+          this.learningClient,
+          LEARNING_PATTERNS.INTERNAL_TEST_GET_HINT_CTX,
+          { testId: body.testId },
+          this.buildMeta(headers, actor),
+          RPC_TIMEOUTS.learningRead,
+        );
+        enrichedPayload = {
+          ...enrichedPayload,
+          quizContext: `Jenis: ${ctx.questionType}\nPertanyaan: ${ctx.prompt}\nPayload: ${JSON.stringify(ctx.payload ?? {})}`,
+        };
+      } catch {
+        // Jika testId tidak ditemukan di DB, tetap teruskan body apa adanya ke ai-service
+      }
+    }
+
+    const result = await sendTo<unknown>(
+      this.aiClient,
+      AI_PATTERNS.CHAT_GENERATE,
+      enrichedPayload,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.aiAgent,
     );
 
     return formatSuccessResponse(requestId, result);
@@ -1358,7 +1407,7 @@ export class AppController {
     return formatSuccessResponse(requestId, submissionResult);
   }
 
-    /**
+  /**
    * GET /v1/progress/leaderboard
    *
    * Mengambil leaderboard mingguan dari progress-service.
