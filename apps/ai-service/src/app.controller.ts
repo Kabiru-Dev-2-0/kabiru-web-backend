@@ -70,7 +70,18 @@ export class AppController {
     const expectedOutput = data?.expectedOutput ?? '';
     const studentCode = data?.studentCode ?? data?.code ?? '';
     const hintUsage = Number(data?.hintUsage ?? 0);
-    return this.appService.submitCode(soal, expectedOutput, studentCode, hintUsage);
+    const testId = data?.testId;
+    const userId = data?.userId;
+    const sessionId = data?.sessionId;
+    return this.appService.submitCode(
+      soal,
+      expectedOutput,
+      studentCode,
+      hintUsage,
+      testId,
+      userId,
+      sessionId,
+    );
   }
 
   @MessagePattern({ cmd: 'ollama_status' })

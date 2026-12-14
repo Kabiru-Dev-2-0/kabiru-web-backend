@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ClientProxyFactory, Transport } from '@nestjs/microservices';
 import { env } from 'node:process';
 import { AppController } from './app.controller';
+import { AiController } from './ai.controller';
 
 const tcpClient = (port: number, host = 'localhost') =>
     ClientProxyFactory.create({
@@ -13,7 +14,7 @@ const tcpClient = (port: number, host = 'localhost') =>
     });
 
 @Module({
-    controllers: [AppController],
+    controllers: [AppController, AiController],
     providers: [
         {
         provide: 'AUTH_CLIENT',
