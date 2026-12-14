@@ -34,7 +34,7 @@ describe('AuthService', () => {
     assert.deepEqual(queries, ['new.user', 'existing.user']);
   });
 
-  it('stores the registration username and avatar', async () => {
+  it('stores the registration username, avatar, school, and education level', async () => {
     let createdData: Record<string, unknown> | undefined;
     const prisma = {
       appUser: {
@@ -78,10 +78,14 @@ describe('AuthService', () => {
       password: 'password123',
       username: 'New.User',
       avatarUrl: 'https://cdn.kabiru.id/avatar.png',
+      schoolName: 'SMA Negeri 1 Kabiru',
+      educationLevel: 'SMA',
     });
 
     assert.equal(createdData?.username, 'new.user');
     assert.equal(createdData?.fullName, 'new.user');
     assert.equal(createdData?.avatarUrl, 'https://cdn.kabiru.id/avatar.png');
+    assert.equal(createdData?.schoolName, 'SMA Negeri 1 Kabiru');
+    assert.equal(createdData?.educationLevel, 'SMA');
   });
 });

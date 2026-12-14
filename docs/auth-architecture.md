@@ -30,6 +30,8 @@ erDiagram
         text password_hash "nullable (Google-only LMS)"
         varchar full_name
         text avatar_url
+        text school_name "registration profile snapshot"
+        text education_level "registration profile snapshot"
         boolean email_verified
         user_role role "student|teacher|admin|developer"
         boolean is_active
