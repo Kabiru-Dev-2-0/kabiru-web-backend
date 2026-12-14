@@ -351,7 +351,13 @@ export class AppService {
     if (userId) {
       try {
         let activeSessionId = sessionId;
-        if (!activeSessionId) {
+        if (activeSessionId) {
+          await this.prisma.learningSession.upsert({
+            where: { id: activeSessionId },
+            update: {},
+            create: { id: activeSessionId, userId },
+          });
+        } else {
           const session = await this.prisma.learningSession.create({
             data: { userId },
           });

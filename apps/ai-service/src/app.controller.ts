@@ -71,7 +71,7 @@ export class AppController {
     const studentCode = data?.studentCode ?? data?.code ?? '';
     const hintUsage = Number(data?.hintUsage ?? 0);
     const testId = data?.testId;
-    const userId = data?.userId;
+    const userId = payload?.meta?.actor?.userId ?? data?.userId;
     const sessionId = data?.sessionId;
     return this.appService.submitCode(
       soal,
