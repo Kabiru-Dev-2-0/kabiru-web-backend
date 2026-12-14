@@ -112,7 +112,7 @@ export class AppService {
 
   constructor(private readonly prisma: PrismaService) {
     this.ollamaUrl = process.env.OLLAMA_URL ?? 'http://localhost:11434';
-    this.ollamaModel = process.env.OLLAMA_MODEL ?? 'its-codellama-7b:latest';
+    this.ollamaModel = process.env.OLLAMA_MODEL ?? 'huggingface.co/hanzfr/its-codellama-v3-q4:latest';
 
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -232,13 +232,13 @@ export class AppService {
       // 1. Pastikan learning_session tersedia di DB
       const session = data.sessionId
         ? await this.prisma.learningSession.upsert({
-            where: { id: data.sessionId },
-            update: {},
-            create: { id: data.sessionId, userId: data.userId },
-          })
+          where: { id: data.sessionId },
+          update: {},
+          create: { id: data.sessionId, userId: data.userId },
+        })
         : await this.prisma.learningSession.create({
-            data: { userId: data.userId },
-          });
+          data: { userId: data.userId },
+        });
 
       // 2. Hitung jumlah percobaan sebelumnya pada submission & soal yang sama
       const previousAttempts = await this.prisma.hintRequest.count({
@@ -317,10 +317,9 @@ export class AppService {
     expectedOutput: string,
     studentCode: string,
     hintUsage: number = 0,
-    _testId?: string,
-    _userId?: string,
-    _isRetrying: boolean = false,
-    _retryData?: any,
+    testId?: string,
+    userId?: string,
+    sessionId?: string,
   ): Promise<OllamaAssessmentResult> {
     const prompt =
       `<s>[INST] Soal: ${soal}\n` +
@@ -348,6 +347,41 @@ export class AppService {
       hintUsage,
       level: this.checkLevel(parsed.overallScore, hintUsage),
     };
+
+    if (userId) {
+      try {
+        let activeSessionId = sessionId;
+        if (activeSessionId) {
+          await this.prisma.learningSession.upsert({
+            where: { id: activeSessionId },
+            update: {},
+            create: { id: activeSessionId, userId },
+          });
+        } else {
+          const session = await this.prisma.learningSession.create({
+            data: { userId },
+          });
+          activeSessionId = session.id;
+        }
+
+        const existingCount = await this.prisma.aiInteraction.count({
+          where: { sessionId: activeSessionId },
+        });
+
+        await this.prisma.aiInteraction.create({
+          data: {
+            userId,
+            sessionId: activeSessionId,
+            testId: testId ?? null,
+            sequenceNo: existingCount + 1,
+            studentMessage: studentCode,
+            agentResponse: JSON.stringify(result),
+          },
+        });
+      } catch (err) {
+        this.logger.warn('Failed to save assessment result to database', err);
+      }
+    }
 
     return result;
   }

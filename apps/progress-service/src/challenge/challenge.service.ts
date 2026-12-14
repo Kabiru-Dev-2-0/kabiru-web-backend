@@ -49,7 +49,7 @@ export class ChallengeProgressService {
     return record;
   }
 
-  async getUserChallenges(userId: string) {
+  async getUserChallenges(userId: string, periodStart?: string) {
     if (!userId) {
       throw createRpcError({
         code: 'VALIDATION_ERROR',
@@ -59,7 +59,10 @@ export class ChallengeProgressService {
     }
 
     return this.prisma.progressChallenge.findMany({
-      where: { userId },
+      where: {
+        userId,
+        ...(periodStart ? { periodStart: normalizeToUtcDate(periodStart) } : {}),
+      },
       orderBy: { periodStart: 'desc' },
     });
   }

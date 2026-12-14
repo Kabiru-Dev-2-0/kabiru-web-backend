@@ -1,0 +1,882 @@
+[
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "def tampilkan_bilangan():\n    \"\"\"Menampilkan bilangan 1-10 menggunakan map() dan join().\"\"\"\n    print(\" \".join(map(str, range(1, 11))))\n\ntampilkan_bilangan()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "for i in range(1, 11):\n    print(i, end=\" \")\nprint()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "i = 1\nwhile i <= 10:\n    print(i, end=\" \")\n    i += 1\nprint()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "angka = []\nfor i in range(1, 11):\n    angka.append(i)\nprint(\" \".join(str(a) for a in angka))"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "def tampilkan_angka():\n    for i in range(1, 11):\n        print(i, end=\" \")\n    print()\n\ntampilkan_angka()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "teks = \"\"\nfor i in range(1, 11):\n    if i < 10:\n        teks += str(i) + \" \"\n    else:\n        teks += str(i)\nprint(teks)"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "for i in range(10):\n    print(i + 1, end=\" \")\nprint()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "for i in range(1, 10):\n    print(i, end=\" \")"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "angka = 1\nwhile angka < 10:\n    print(angka, end=\" \")\n    angka = angka + 1\nprint(angka)"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "hasil = \"\"\nfor i in range(1, 11):\n    hasil = hasil + str(i)\nprint(hasil)"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "def tampilkan_bilangan(n=10):\n    \"\"\"Menampilkan bilangan 1 sampai n dipisah spasi menggunakan join.\"\"\"\n    print(\" \".join(str(i) for i in range(1, n + 1)))\n\ntampilkan_bilangan()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "def tampilkan_bilangan(n):\n    \"\"\"Menampilkan bilangan 1..n secara rekursif.\"\"\"\n    if n < 1:\n        return\n    tampilkan_bilangan(n - 1)\n    print(n, end=\" \" if n < 10 else \"\\n\")\n\ntampilkan_bilangan(10)"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "def tampilkan_bilangan(n=10):\n    \"\"\"Menampilkan bilangan 1..n menggunakan generator dan sep pada print.\"\"\"\n    print(*range(1, n + 1))\n\ntampilkan_bilangan()"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "print(\"1 2 3 4 5 6 7 8 9 10\")"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "print(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)"
+  },
+  {
+    "soal": "Buat program untuk menampilkan angka dari 1 sampai 10 menggunakan perulangan.",
+    "expectedOutput": "1 2 3 4 5 6 7 8 9 10",
+    "studentCode": "i = 1\nprint(i)\ni = 2\nprint(i)\ni = 3\nprint(i)\ni = 4\nprint(i)\ni = 5\nprint(i)\ni = 6\nprint(i)\ni = 7\nprint(i)\ni = 8\nprint(i)\ni = 9\nprint(i)\ni = 10\nprint(i)"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    \"\"\"Menghitung jumlah huruf vokal dalam teks.\"\"\"\n    vokal = \"aiueo\"\n    return sum(1 for huruf in teks.lower() if huruf in vokal)\n\nkata = \"python\"\nprint(f\"Jumlah vokal dalam '{kata}' adalah {hitung_vokal(kata)}\")"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    \"\"\"Hitung banyak vokal a,i,u,e,o pada teks.\"\"\"\n    vokal = \"aiueo\"\n    jumlah = 0\n    for huruf in teks.lower():\n        if huruf in vokal:\n            jumlah = jumlah + 1\n    return jumlah\n\nkata = \"python\"\nprint(f\"Jumlah vokal dalam '{kata}' adalah {hitung_vokal(kata)}\")"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    jumlah = 0\n    for huruf in teks:\n        if huruf in \"aiueoAIUEO\":\n            jumlah += 1\n    return jumlah\n\nkata = \"python\"\nprint(\"Jumlah vokal dalam '\" + kata + \"' adalah\", hitung_vokal(kata))"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    return len([h for h in teks.lower() if h in \"aeiou\"])\n\nkata = \"python\"\nprint(f\"Jumlah vokal dalam '{kata}' adalah {hitung_vokal(kata)}\")"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "kata = \"python\"\njumlah = 0\nfor huruf in kata:\n    if huruf in \"aiueo\":\n        jumlah += 1\nprint(f\"Jumlah vokal dalam '{kata}' adalah {jumlah}\")"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\njumlah = 0\nfor huruf in teks:\n    if huruf in \"aiueo\":\n        jumlah += 1\nreturn jumlah\n\nprint(\"Jumlah vokal dalam 'python' adalah\", hitung_vokal(\"python\"))"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    jumlah = 0\n    for huruf in teks\n        if huruf in \"aiueo\":\n            jumlah += 1\n    return jumlah\n\nprint(\"Jumlah vokal dalam 'python' adalah\", hitung_vokal(\"python\"))"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    jumlah = 0\n    for huruf in teks:\n        if huruf in \"aiueo\":\n            jumlah += 1\n    return jumlahh\n\nprint(\"Jumlah vokal dalam 'python' adalah\", hitung_vokal(\"python\"))"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    return len([h for h in teks.lower() if h not in \"aiueo \"])\n\nprint(\"Jumlah vokal dalam 'python' adalah\", hitung_vokal(\"python\"))"
+  },
+  {
+    "soal": "Buat fungsi untuk menghitung jumlah huruf vokal dalam sebuah string.",
+    "expectedOutput": "Jumlah vokal dalam 'python' adalah 1",
+    "studentCode": "def hitung_vokal(teks):\n    if teks[0] in \"aiueo\":\n        return 1\n    return 0\n\nprint(\"Jumlah vokal dalam 'python' adalah\", hitung_vokal(\"python\"))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    total = 0\n    for a in angka:\n        total = total + a ** 2\n    return total\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    return sum([x ** 2 for x in angka])\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "# hitung jumlah kuadrat\ndef jumlah_kuadrat(data):\n    kuadrat = list(map(lambda x: x * x, data))\n    hasil = sum(kuadrat)\n    return hasil\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "angka = [1, 2, 3]\n\n\ndef jumlah_kuadrat(data):\n    total = 0\n    for nilai in data:\n        kuadrat = nilai * nilai\n        total = total + kuadrat\n    return total\n\n\nprint(\"Jumlah kuadrat:\", jumlah_kuadrat(angka))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    total = 0\n    i = 0\n    while i < len(angka):\n        total += angka[i] * angka[i]\n        i += 1\n    return total\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    total = 0\n    for a in angka:\n        total = totall + a ** 2\n    return total\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    total = 0\n    for a in angka:\n        total = total + a * 2\n    return total\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    total = 0\n    for a in angka:\n    total = total + a ** 2\n    return total\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "def jumlah_kuadrat(angka):\n    hasil = []\n    for a in angka:\n        hasil.append(a ** 2)\n    return hasil\n\n\nprint(jumlah_kuadrat([1, 2, 3]))"
+  },
+  {
+    "soal": "Buatlah fungsi Python yang menerima sebuah list angka dan mengembalikan jumlah kuadrat dari seluruh angka di dalam list.",
+    "expectedOutput": "Contoh: input [1, 2, 3] -> output 14",
+    "studentCode": "angka = [1, 2, 3]\nprint(sum(angka))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(bobot, nilai, kapasitas):\n    n = len(bobot)\n    dp = [[0 for _ in range(kapasitas + 1)] for _ in range(n + 1)]\n\n    for i in range(1, n + 1):\n        for w in range(kapasitas + 1):\n            if bobot[i - 1] <= w:\n                dp[i][w] = max(dp[i - 1][w], dp[i - 1][w - bobot[i - 1]] + nilai[i - 1])\n            else:\n                dp[i][w] = dp[i - 1][w]\n\n    return dp[n][kapasitas]\n\n\nbobot = [10, 20, 30]\nnilai = [60, 100, 120]\nkapasitas = 50\nprint(knapsack(bobot, nilai, kapasitas))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(bobot, nilai, kapasitas, i=0, memo=None):\n    if memo is None:\n        memo = {}\n    if i == len(bobot) or kapasitas == 0:\n        return 0\n    if (i, kapasitas) in memo:\n        return memo[(i, kapasitas)]\n    if bobot[i] > kapasitas:\n        hasil = knapsack(bobot, nilai, kapasitas, i + 1, memo)\n    else:\n        ambil = nilai[i] + knapsack(bobot, nilai, kapasitas - bobot[i], i + 1, memo)\n        tidak_ambil = knapsack(bobot, nilai, kapasitas, i + 1, memo)\n        hasil = max(ambil, tidak_ambil)\n    memo[(i, kapasitas)] = hasil\n    return hasil\n\n\nprint(knapsack([10, 20, 30], [60, 100, 120], 50))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(w, v, kap):\n    n = len(w)\n    tabel = []\n    for i in range(n + 1):\n        baris = []\n        for j in range(kap + 1):\n            baris.append(0)\n        tabel.append(baris)\n\n    for i in range(1, n + 1):\n        for j in range(kap + 1):\n            if w[i - 1] <= j:\n                a = tabel[i - 1][j]\n                b = tabel[i - 1][j - w[i - 1]] + v[i - 1]\n                if b > a:\n                    tabel[i][j] = b\n                else:\n                    tabel[i][j] = a\n            else:\n                tabel[i][j] = tabel[i - 1][j]\n\n    return tabel[n][kap]\n\n\nprint(knapsack([10, 20, 30], [60, 100, 120], 50))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(bobot, nilai, kap):\n    n = len(bobot)\n    dp = [0] * (kap + 1)\n\n    for i in range(n):\n        for w in range(kap, bobot[i] - 1, -1):\n            dp[w] = max(dp[w], dp[w - bobot[i]] + nilai[i])\n\n    return dp[kap]\n\n\nb = [10, 20, 30]\nn = [60, 100, 120]\nk = 50\nprint(knapsack(b, n, k))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "from itertools import combinations\n\ndef knapsack(bobot, nilai, kapasitas):\n    n = len(bobot)\n    hasil_terbaik = 0\n    for jumlah_item in range(n + 1):\n        for kombinasi in combinations(range(n), jumlah_item):\n            total_berat = sum(bobot[i] for i in kombinasi)\n            total_nilai = sum(nilai[i] for i in kombinasi)\n            if total_berat <= kapasitas and total_nilai > hasil_terbaik:\n                hasil_terbaik = total_nilai\n    return hasil_terbaik\n\n\nprint(knapsack([10, 20, 30], [60, 100, 120], 50))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(bobot, nilai, kapasitas):\n    n = len(bobot)\n    dp = [[0 for _ in range(kapasitas + 1)] for _ in range(n + 1)]\n\n    for i in range(1, n + 1):\n    for w in range(kapasitas + 1):\n        if bobot[i - 1] <= w:\n            dp[i][w] = max(dp[i - 1][w], dp[i - 1][w - bobot[i - 1]] + nilai[i - 1])\n        else:\n            dp[i][w] = dp[i - 1][w]\n\n    return dp[n][kapasitas]\n\n\nprint(knapsack([10, 20, 30], [60, 100, 120], 50))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(bobot, nilai, kapasitas):\n    n = len(bobot)\n    dp = [[0 for _ in range(kapasitas + 1)] for _ in range(n + 1)]\n\n    for i in range(1, n + 1):\n        for w in range(kapasitas + 1):\n            if boboot[i - 1] <= w:\n                dp[i][w] = max(dp[i - 1][w], dp[i - 1][w - bobot[i - 1]] + nilai[i - 1])\n            else:\n                dp[i][w] = dp[i - 1][w]\n\n    return dp[n][kapasitas]\n\n\nprint(knapsack([10, 20, 30], [60, 100, 120], 50))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "def knapsack(bobot, nilai, kapasitas):\n    n = len(bobot)\n    dp = [[0 for _ in range(kapasitas + 1)] for _ in range(n + 1)]\n\n    for i in range(1, n + 1)\n        for w in range(kapasitas + 1):\n            if bobot[i - 1] <= w:\n                dp[i][w] = max(dp[i - 1][w], dp[i - 1][w - bobot[i - 1]] + nilai[i - 1])\n            else:\n                dp[i][w] = dp[i - 1][w]\n\n    return dp[n][kapasitas]\n\n\nprint(knapsack([10, 20, 30], [60, 100, 120], 50))"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "bobot = [10, 20, 30]\nnilai = [60, 100, 120]\nkapasitas = 50\n\ntotal_nilai = 0\ntotal_berat = 0\nfor i in range(len(bobot)):\n    total_berat = total_berat + bobot[i]\n    total_nilai = total_nilai + nilai[i]\n\nprint(total_nilai)"
+  },
+  {
+    "soal": "Buatlah program Python menggunakan Dynamic Programming untuk menyelesaikan permasalahan 0/1 Knapsack dan menentukan nilai maksimum yang dapat dibawa tanpa melebihi kapasitas tas.",
+    "expectedOutput": "Contoh: input bobot [10,20,30], nilai [60,100,120], kapasitas 50 -> output 220",
+    "studentCode": "bobot = [10, 20, 30]\nnilai = [60, 100, 120]\nkapasitas = 50\n\nrasio = []\nfor i in range(len(bobot)):\n    rasio.append(nilai[i] / bobot[i])\n\nindeks_terbaik = rasio.index(max(rasio))\nprint(nilai[indeks_terbaik])"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "angka = [1, 5, 6, 3, 8]\ntotal = sum(angka)\nprint(total)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "def saring_lebih_dari_5(angka):\n    return [x for x in angka if x > 5]\n\n\nprint(saring_lebih_dari_5([1, 5, 6, 3, 8]))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "def saring_lebih_dari_5(angka):\n    hasil = list(filter(lambda x: x > 5, angka))\n    return hasil\n\n\nprint(saring_lebih_dari_5([1, 5, 6, 3, 8]))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "def saring_lebih_dari_5(angka):\n    hasil = []\n    for x in angka:\n        if x > 5:\n            hasil.append(x)\n    return hasil\n\n\nprint(saring_lebih_dari_5([1, 5, 6, 3, 8]))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "angka=[1,5,6,3,8]\nhasil=[x for x in angka if x>5]\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "angka = [1, 5, 6, 3, 8]\nhasil = []\ni = 0\nwhile i < len(angka):\n    if angka[i] > 5:\n        hasil.append(angka[i])\n    i = i + 1\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "def saring_lebih_dari_5(angka):\n    hasil = []\n    for x in angka:\n    if x > 5:\n            hasil.append(x)\n    return hasil\n\n\nprint(saring_lebih_dari_5([1, 5, 6, 3, 8]))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "def saring_lebih_dari_5(angka):\n    hasil = []\n    for x in angak:\n        if x > 5:\n            hasil.append(x)\n    return hasil\n\n\nprint(saring_lebih_dari_5([1, 5, 6, 3, 8]))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "def saring_lebih_dari_5(angka)\n    return [x for x in angka if x > 5]\n\n\nprint(saring_lebih_dari_5([1, 5, 6, 3, 8]))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menyaring (filter) sebuah list angka dan menampilkan hanya angka-angka yang lebih besar dari 5.",
+    "expectedOutput": "Contoh: input [1, 5, 6, 3, 8] -> output [6, 8]",
+    "studentCode": "angka = [1, 5, 6, 3, 8]\nangka.sort()\nprint(angka)"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "def luas_persegi_panjang(panjang, lebar):\n    return panjang * lebar\n\nhasil = luas_persegi_panjang(5, 4)\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "panjang = int(input(\"Masukkan panjang: \"))\nlebar = int(input(\"Masukkan lebar: \"))\nluas = panjang * lebar\nprint(\"Luas persegi panjang =\", luas)"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "panjang = 5\nlebar = 4\nluas = panjang * lebar\nprint(luas)"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "luas_persegi_panjang = lambda p, l: p * l\n\nprint(luas_persegi_panjang(5, 4))"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "def hitung_luas(panjang, lebar):\n    \"\"\"Menghitung luas persegi panjang\"\"\"\n    luas = panjang * lebar\n    return luas\n\nprint(hitung_luas(5, 4))"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "def luas_persegi_panjang(panjang, lebar):\n    hasil = panjang * lebar\n    return hasi\n\nprint(luas_persegi_panjang(5, 4))"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "def luas_persegi_panjang(panjang, lebar)\n    return panjang * lebar\n\nprint(luas_persegi_panjang(5, 4))"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "def luas_persegi_panjang(panjang, lebar):\n    return 2 * (panjang + lebar)\n\nprint(luas_persegi_panjang(5, 4))"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "panjang = 5\nlebar = 4\nprint(\"Panjang =\", panjang)\nprint(\"Lebar =\", lebar)"
+  },
+  {
+    "soal": "Buatlah fungsi Python untuk menghitung luas persegi panjang jika diketahui panjang dan lebarnya.",
+    "expectedOutput": "Contoh: panjang=5, lebar=4 -> output 20",
+    "studentCode": "def luas_persegi_panjang(panjang, lebar):\nreturn panjang * lebar\n\nprint(luas_persegi_panjang(5, 4))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "import string\n\ndef hapus_tanda_baca(kalimat):\n    return kalimat.translate(str.maketrans('', '', string.punctuation))\n\nprint(hapus_tanda_baca(\"Ini contoh kalimat!\"))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "def hapus_tanda_baca(teks):\n    tanda_baca = \"!?.,;:()[]{}\\\"'-\"\n    hasil = \"\"\n    for karakter in teks:\n        if karakter not in tanda_baca:\n            hasil += karakter\n    return hasil\n\nprint(hapus_tanda_baca(\"Ini contoh kalimat!\"))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "kalimat = \"Ini contoh kalimat!\"\nkalimat = kalimat.replace(\"!\", \"\")\nkalimat = kalimat.replace(\",\", \"\")\nkalimat = kalimat.replace(\".\", \"\")\nkalimat = kalimat.replace(\"?\", \"\")\n\nprint(kalimat)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "import re\n\ndef hapus_tanda_baca(kalimat):\n    return re.sub(r'[^\\w\\s]', '', kalimat)\n\nprint(hapus_tanda_baca(\"Ini contoh kalimat!\"))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "def bersihkan(teks):\n    hasil = [c for c in teks if c.isalnum() or c.isspace()]\n    return \"\".join(hasil)\n\nkalimat = bersihkan(\"Ini contoh kalimat!\")\nprint(kalimat)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "def hapus_tanda_baca(teks):\n    tanda_baca = \"!?.,;:()\"\n    hasil = \"\"\n    for karakter in teks:\n        if karakter not in tanda_baca:\n            hasil += karakte\n    return hasil\n\nprint(hapus_tanda_baca(\"Ini contoh kalimat!\"))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "def hapus_tanda_baca(kalimat):\n    return kalimat.translate(str.maketrans('', '', string.punctuation))\n\nprint(hapus_tanda_baca(\"Ini contoh kalimat!\"))"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "kalimat = \"Ini contoh kalimat!\"\nhasil = kalimat.lower()\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "kalimat = \"Ini contoh kalimat!\"\nhasil = kalimat.replace(\" \", \"\")\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk menghapus seluruh tanda baca dari sebuah kalimat berbahasa Indonesia.",
+    "expectedOutput": "Contoh: input 'Ini contoh kalimat!' -> output 'Ini contoh kalimat'",
+    "studentCode": "def hapus_tanda_baca(teks):\n    tanda_baca = \"!?.,;:()\"\n    hasil = \"\"\n    for karakter in teks:\n    if karakter not in tanda_baca:\n        hasil += karakter\n    return hasil\n\nprint(hapus_tanda_baca(\"Ini contoh kalimat!\"))"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "def cari_terdekat(a, b):\n    return min(b, key=lambda x: abs(x - a))\n\narr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = []\nfor nilai in arr1:\n    hasil.append(cari_terdekat(nilai, arr2))\n\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "arr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nfor a in arr1:\n    selisih_terkecil = abs(a - arr2[0])\n    nilai_terdekat = arr2[0]\n    for b in arr2:\n        selisih = abs(a - b)\n        if selisih < selisih_terkecil:\n            selisih_terkecil = selisih\n            nilai_terdekat = b\n    print(nilai_terdekat)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "arr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = [min(arr2, key=lambda x: abs(x - nilai)) for nilai in arr1]\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "def nilai_terdekat(x, arr):\n    terdekat = arr[0]\n    for y in arr:\n        if abs(y - x) < abs(terdekat - x):\n            terdekat = y\n    return terdekat\n\narr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\nfor i in arr1:\n    print(nilai_terdekat(i, arr2))"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "def cari_terdekat(a, b):\n    return min(b, key=lambda x: abs(x - a))\n\narr1 = [1, 5, 12, 36]\narr_2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = []\nfor nilai in arr1:\n    hasil.append(cari_terdekat(nilai, arr2))\n\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "a1=[1,5,12,36]\na2=[2,4,5,6,8,9,11,12,15,21]\nh=[]\nfor i in a1:\n    d=9999\n    n=0\n    for j in a2:\n        if abs(i-j)<d:\n            d=abs(i-j)\n            n=j\n    h.append(n)\nprint(h)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "def cari_terdekat(a, b):\n    return min(b, key=lambda x: abs(x - a))\n\narr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = []\nfor nilai in arr1:\nhasil.append(cari_terdekat(nilai, arr2))\n\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "arr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = []\nfor nilai in arr1\n    terdekat = min(arr2, key=lambda x: abs(x - nilai))\n    hasil.append(terdekat)\n\nprint(hasil)"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "arr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = arr1 + arr2\nprint(max(hasil))"
+  },
+  {
+    "soal": "Buatlah program Python untuk mencari nilai pada list kedua yang paling mendekati (selisih terkecil) dari setiap nilai pada list pertama.",
+    "expectedOutput": "Contoh: arr1=[1, 5, 12, 36], arr2=[2, 4, 5, 6, 8, 9, 11, 12, 15, 21] -> output 12",
+    "studentCode": "arr1 = [1, 5, 12, 36]\narr2 = [2, 4, 5, 6, 8, 9, 11, 12, 15, 21]\n\nhasil = []\nfor i in arr1:\n    if i in arr2:\n        hasil.append(i)\n\nprint(hasil)"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "makanan = input(\"Masukkan makanan favorit: \")\nprint(f\"I like eating {makanan}!\")"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "food = input(\"Enter your favorite food: \")\nprint(\"I like eating \" + food + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "def tampilkan_makanan(makanan):\n    print(\"I like eating \" + makanan + \"!\")\n\n\nmakanan = input(\"Masukkan makanan favorit: \")\ntampilkan_makanan(makanan)"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "makanan = input(\"Masukkan makanan favorit: \")\nprint(\"I like eating\", makanan + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "makanan = input(\"Masukkan makanan favorit kamu: \")\nhasil = \"I like eating \" + makanan + \"!\"\nprint(hasil)"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "makanan = input(\"Masukkan makanan favorit: \")\nprint(\"I like eating \" + makan + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "def tampilkan(makanan):\nprint(\"I like eating \" + makanan + \"!\")\n\n\nmakanan = input(\"Masukkan makanan favorit: \")\ntampilkan(makanan)"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "def tampilkan(makanan)\n    print(\"I like eating \" + makanan + \"!\")\n\n\nmakanan = input(\"Masukkan makanan favorit: \")\ntampilkan(makanan)"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "print(\"I like eating Nasi Goreng!\")"
+  },
+  {
+    "soal": "Ask the user to enter their favorite food, then print: I like eating <food>!",
+    "expectedOutput": "Input = Nasi Goreng\n\nOutput = I like eating Nasi Goreng!",
+    "studentCode": "nama = input(\"Masukkan nama kamu: \")\nprint(\"Hello, \" + nama + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "a = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nresult = a * b\nprint(\"Result =\", result)"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "def kali(a, b):\n    return a * b\n\n\na = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nhasil = kali(a, b)\nprint(\"Result =\", hasil)"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "a = int(input(\"Enter first number: \"))\nb = int(input(\"Enter second number: \"))\nprint(\"Result =\", a * b)"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "angka1 = int(input(\"Masukkan angka pertama: \"))\nangka2 = int(input(\"Masukkan angka kedua: \"))\nhasil_kali = angka1 * angka2\nprint(\"Result =\", hasil_kali)"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "a = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nresult = 0\nfor i in range(b):\n    result += a\nprint(\"Result =\", result)"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "a = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nresult = a * bb\nprint(\"Result =\", result)"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "def kali(a, b):\nreturn a * b\n\n\na = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nprint(\"Result =\", kali(a, b))"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "def kali(a, b)\n    return a * b\n\n\na = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nprint(\"Result =\", kali(a, b))"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "print(\"Result = 24\")"
+  },
+  {
+    "soal": "Ask the user to enter two integers. Print the result of multiplying them.",
+    "expectedOutput": "a = 4\nb = 6\nresult = 24",
+    "studentCode": "a = int(input(\"Masukkan angka pertama: \"))\nb = int(input(\"Masukkan angka kedua: \"))\nresult = a + b\nprint(\"Result =\", result)"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "# Tabel perkalian\nangka = int(input(\"Masukkan angka: \"))\nfor i in range(1, 11):\n    print(angka, \"x\", i, \"=\", angka * i)"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "def tabel_perkalian(n):\n    \"\"\"Mencetak tabel perkalian n dari 1 sampai 10.\"\"\"\n    for i in range(1, 11):\n        print(f\"{n} x {i} = {n * i}\")\n\nangka = int(input(\"Enter a number: \"))\ntabel_perkalian(angka)"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "n = int(input(\"Masukkan angka: \"))\nfor i in range(1, 11):\n    hasil = n * i\n    print(str(n) + \" x \" + str(i) + \" = \" + str(hasil))"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "num = int(input(\"Enter number: \"))\nfor i in range(10):\n    print(num, \"x\", i + 1, \"=\", num * (i + 1))"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "# program tabel perkalian\nangka = int(input(\"Masukkan angka: \"))\n\nfor i in range(1, 11):\n    hasil = angka * i\n    print(\"{} x {} = {}\".format(angka, i, hasil))"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "angka = int(input(\"Masukkan angka: \"))\nfor i in range(1, 11):\n    print(f\"{angka} x {i} = {angk * i}\")"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "n = int(input(\"Enter a number: \"))\nfor i in range(1, 11):\nprint(n, \"x\", i, \"=\", n * i)"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "n = input(\"Masukkan angka: \")\nfor i in range(1, 11):\n    print(n, \"x\", i, \"=\", n * i)"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "angka = int(input(\"Masukkan angka: \"))\nhasil = angka * 10\nprint(hasil)"
+  },
+  {
+    "soal": "Ask the user to enter a number. Print its multiplication table from 1 to 10, one line per result.",
+    "expectedOutput": "Input = 3\n\nOutput:\n3 x 1 = 3\n3 x 2 = 6\n...\n3 x 10 = 30",
+    "studentCode": "angka = int(input(\"Masukkan angka: \"))\nfor i = 1 to 10:\n    print(angka x i)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "# cetak bilangan genap dengan step 2\nn = int(input(\"Masukkan N: \"))\nfor i in range(2, n + 1, 2):\n    print(i)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "def cetak_genap(n):\n    # cetak semua bilangan genap dari 1 sampai n\n    for i in range(1, n + 1):\n        if i % 2 == 0:\n            print(i)\n\nangka = int(input(\"Masukkan bilangan positif N: \"))\ncetak_genap(angka)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = int(input(\"Enter N: \"))\nfor i in range(1, n + 1):\n    if i % 2 == 0:\n        print(i)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = int(input(\"Masukkan N: \"))\nfor i in range(1, n // 2 + 1):\n    print(i * 2)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "N = int(input(\"Masukkan angka N: \"))\nfor angka in range(N + 1):\n    if angka % 2 == 0 and angka != 0:\n        print(angka)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = int(input(\"Masukkan N: \"))\nfor i in range(1, n + 1):\n    if i % 2 == 0:\n        prin(i)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = int(input(\"Masukkan N: \"))\nfor i in range(1, n + 1):\n    if i % 2 == 0:\n    print(i)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = int(input(\"Masukkan N: \"))\nfor i in range(1, n + 1):\n    if i % 2 = 0:\n        print(i)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = int(input(\"Masukkan N: \"))\nfor i in range(1, n + 1):\n    print(i * 2)"
+  },
+  {
+    "soal": "Ask the user to enter a positive integer N. Print all even numbers from 1 to N, each on a new line.",
+    "expectedOutput": "Input = 10\n\nOutput:\n2\n4\n6\n8\n10",
+    "studentCode": "n = input(\"Masukkan N: \")\nif n % 2 == 0:\n    print(n)\nelse:\n    print(\"bukan genap\")"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "# mencari angka terbesar\nangka = [12, 45, 7, 89, 23]\nterbesar = max(angka)\nprint(\"Output =\", terbesar)"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "data = [12, 45, 7, 89, 23]\nmaks = data[0]\nfor x in data:\n    if x > maks:\n        maks = x\nprint(\"Output =\", maks)"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "def cari_terbesar(daftar):\n    terbesar = daftar[0]\n    for angka in daftar:\n        if angka > terbesar:\n            terbesar = angka\n    return terbesar\n\nnilai = [12, 45, 7, 89, 23]\nprint(\"Output =\", cari_terbesar(nilai))"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "angka = [12, 45, 7, 89, 23]\nangka.sort()\nprint(\"Output =\", angka[-1])"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "angka = [12, 45, 7, 89, 23]\nterbesar = 0\nfor i in range(len(angka)):\n    if angka[i] > terbesar:\n        terbesar = angka[i]\nprint(\"Output =\", terbesar)"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "angka = [12, 45, 7, 89, 23]\nterbesar = angka[0]\nfor x in angka:\n    if x > terbesar:\n    terbesar = x\nprint(\"Output =\", terbesar)"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "data = [12, 45, 7, 89, 23]\nmaks = data[0]\nfor x in data:\n    if x > maks\n        maks = x\nprint(\"Output =\", maks)"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "angka = [12, 45, 7, 89, 23]\nprint(\"Output =\", angka[-1])"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "angka = [12, 45, 7, 89, 23]\nhasil = sum(angka)\nprint(\"Output =\", hasil)"
+  },
+  {
+    "soal": "Create a list of numbers: [12, 45, 7, 89, 23]. Print the largest number in the list.",
+    "expectedOutput": "List = [12, 45, 7, 89, 23]\n\nOutput = 89",
+    "studentCode": "angka = [12, 45, 7, 89, 23]\nprint(\"Output =\", max[angka])"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    return \"Hello, \" + name + \"!\"\n\nprint(greet(\"Siti\"))"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    return f\"Hello, {name}!\"\n\npesan = greet(\"Siti\")\nprint(pesan)"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    return \"Hello, {}!\".format(name)\n\nprint(greet('Siti'))"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "# Fungsi untuk menyapa seseorang\ndef greet(name):\n    \"\"\"Mengembalikan kalimat sapaan untuk name.\"\"\"\n    return f\"Hello, {name}!\"\n\n\n# Panggil fungsi dengan nama Siti\nprint(greet(\"Siti\"))"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    kalimat = \"Hello, %s!\" % name\n    return kalimat\n\nhasil = greet(\"Siti\")\nprint(hasil)"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    return \"Hello, \" + name + \"!\"\n\nprint(greet(Siti))"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\npesan = \"Hello, \" + name + \"!\"\n    return pesan\n\nprint(greet(\"Siti\"))"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    return f\"Hello, {name}!\"\n\nprint(greet(\"Siti\")"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "print(\"Hello Siti\")"
+  },
+  {
+    "soal": "Write a function called greet(name) that returns the string 'Hello, <name>!'. Call it with the value 'Siti', then print the result.",
+    "expectedOutput": "Input = greet('Siti')\n\nOutput = Hello, Siti!",
+    "studentCode": "def greet(name):\n    print(\"Hello, name!\")\n\ngreet"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\n# menghitung rata-rata dengan library statistics\nangka = [4, 8, 6, 5, 3]\nprint(statistics.mean(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\nangka = [4, 8, 6, 5, 3]\nrata = statistics.mean(angka)\nprint('Rata-rata =', rata)"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "from statistics import mean\n\nangka = [4, 8, 6, 5, 3]\nprint(mean(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\n\ndef rata_rata(data):\n    return statistics.mean(data)\n\n\nangka = [4, 8, 6, 5, 3]\nprint(rata_rata(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\nangka = [4, 8, 6, 5, 3]\nrata = statistics.mean(angka)\nteks = 'Rata-rata = ' + str(rata)\nprint(teks)"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\n\ndef rata_rata(data):\nreturn statistics.mean(data)\n\n\nangka = [4, 8, 6, 5, 3]\nprint(rata_rata(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\nangka = [4, 8, 6, 5, 3]\nprint(statistics.means(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "angka = [4, 8, 6, 5, 3]\nprint(statistics.mean(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\nangka = [4, 8, 6, 5, 3]\nprint(sum(angka))"
+  },
+  {
+    "soal": "Import the statistics library. Create a list of numbers: [4, 8, 6, 5, 3]. Use statistics.mean() to calculate and print the average.",
+    "expectedOutput": "statistics.mean([4, 8, 6, 5, 3])\n\nOutput = 5.2",
+    "studentCode": "import statistics\n\nangka = [4, 8, 6, 5, 3]\nangka.sort()\nprint(angka[2])"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "name = input(\"Enter your name: \")\nprint(\"Hello,\", name + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "nama = input(\"Masukkan nama Anda: \")\nprint(f\"Hello, {nama}!\")"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "nama = input(\"Enter your name: \")\nhasil = \"Hello, \" + nama + \"!\"\nprint(hasil)"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "nama = input(\"Nama: \")\nprint(\"Hello, %s!\" % nama)"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "def sapa(nama):\nreturn \"Hello, \" + nama + \"!\"\n\nnama = input(\"Masukkan nama: \")\nprint(sapa(nama))"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "nama = input(\"Masukkan nama: \")\nprint(\"Hello, \" + nma + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "nama = input(\"Masukkan nama: )\nprint(\"Hello, \" + nama + \"!\")"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "def sapa(nama):\n    return \"Hello, \" + nama + \"!\"\n\nnama = input(\"Masukkan nama: \")\nprint(sapa(nama))"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "nama = \"Nama Siswa\"\nprint(\"Hello, World!\")"
+  },
+  {
+    "soal": "Ask the user to enter their name, then print: Hello, <name>!",
+    "expectedOutput": "Input = Agus\n\nOutput = Hello, Agus!",
+    "studentCode": "umur = input(\"Masukkan umur: \")\nprint(\"Umur Anda adalah\", umur)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "numbers = [10, 20, 30, 40, 50]\ntotal = sum(numbers)\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "def jumlah_list(data):\n    return sum(data)\n\nnumbers = [10, 20, 30, 40, 50]\nprint(jumlah_list(numbers))"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\ntotal = 0\nfor a in angka:\n    total += a\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\ntotal = 0\nfor i in range(len(angka)):\n    total = total + angka[i]\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\ni = 0\ntotal = 0\nwhile i < len(angka):\n    total += angka[i]\n    i += 1\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\ntotal = 0\nfor a in angka:\ntotal += a\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\ntotall = 0\nfor a in angka:\n    total += a\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\ntotal = 0\nfor i in range(len(angka) - 1):\n    total += angka[i]\nprint(total)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\nprint(angka)"
+  },
+  {
+    "soal": "Create a list of numbers: [10, 20, 30, 40, 50]. Print the sum of all elements in the list.",
+    "expectedOutput": "List = [10, 20, 30, 40, 50]\n\nOutput = 150",
+    "studentCode": "angka = [10, 20, 30, 40, 50]\nprint(max(angka))"
+  }
+]
