@@ -7,7 +7,6 @@ import {
   CreateMasteryRuleDto,
   GetExpHistoryDto,
 } from './dto/add-experience.dto';
-import { unwrapRpcPayload } from '../common/rpc-payload.util';
 
 @Controller()
 export class ExperienceController {
@@ -29,8 +28,7 @@ export class ExperienceController {
   }
 
   @MessagePattern('progress.experience.userLevel')
-  getUserLevel(@Payload() rawPayload: unknown) {
-    const payload = unwrapRpcPayload<{ userId: string }>(rawPayload);
+  getUserLevel(@Payload() payload: { userId: string }) {
     return this.experienceService.getUserLevel(payload.userId);
   }
 

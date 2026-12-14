@@ -15,10 +15,6 @@ interface LeaderboardSqlRow {
   total_items: bigint;
 }
 
-interface LeaderboardPositionSqlRow {
-  position: bigint;
-}
-
 export function getCurrentUtcWeekRange(now = new Date()) {
   const start = new Date(
     Date.UTC(
@@ -149,28 +145,5 @@ export class LeaderboardService {
         totalPages: Math.ceil(totalItems / limit),
       },
     };
-  }
-
-  async getWeeklyUserPosition(userId: string): Promise<number | null> {
-    const { startAt, endAt } = getCurrentUtcWeekRange();
-    const rows = await this.prisma.$queryRaw<LeaderboardPositionSqlRow[]>(
-      Prisma.sql`
-        SELECT position
-        FROM (
-          SELECT
-            user_id,
-            RANK() OVER (ORDER BY SUM(amount) DESC) AS position
-          FROM exp_transaction
-          WHERE created_at >= ${startAt}
-            AND created_at < ${endAt}
-          GROUP BY user_id
-          HAVING SUM(amount) > 0
-        ) ranked
-        WHERE user_id = CAST(${userId} AS UUID)
-        LIMIT 1;
-      `,
-    );
-
-    return rows[0] ? Number(rows[0].position) : null;
   }
 }

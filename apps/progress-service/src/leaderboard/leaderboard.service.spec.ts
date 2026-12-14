@@ -148,67 +148,9 @@ describe('LeaderboardService', () => {
         },
         });
     });
-
-    test('returns a user position or null when the user has no weekly EXP', async () => {
-        let queryStrings: readonly string[] = [];
-        let queryValues: unknown[] = [];
-        const prisma = {
-        $queryRaw: async (query: { strings: readonly string[]; values: unknown[] }) => {
-            queryStrings = query.strings;
-            queryValues = query.values;
-            return [{ position: 3n }];
-        },
-        };
-        const service = new LeaderboardService(prisma as never);
-
-        await expect(service.getWeeklyUserPosition('user-1')).resolves.toBe(3);
-        expect(queryStrings.join('')).toContain('CAST( AS UUID)');
-        expect(queryValues).toContain('user-1');
-
-        const emptyService = new LeaderboardService({
-        $queryRaw: async () => [],
-        } as never);
-        await expect(emptyService.getWeeklyUserPosition('user-2')).resolves.toBeNull();
-    });
 });
 
 describe('LeaderboardController', () => {
-    test('returns the authenticated user position', async () => {
-        const controller = new LeaderboardController({
-        getWeeklyLeaderboard: async () => ({
-            items: [],
-            pagination: { page: 1, limit: 20, totalItems: 0, totalPages: 0 },
-        }),
-        getWeeklyUserPosition: async (userId: string) => userId === 'user-1' ? 2 : null,
-        } as never);
-
-        await expect(
-        controller.getUserPosition({
-            meta: { actor: { userId: 'user-1', role: 'student' } },
-        }),
-        ).resolves.toBe(2);
-    });
-
-    test('rejects unauthenticated position requests', async () => {
-        const controller = new LeaderboardController({
-        getWeeklyLeaderboard: async () => ({
-            items: [],
-            pagination: { page: 1, limit: 20, totalItems: 0, totalPages: 0 },
-        }),
-        getWeeklyUserPosition: async () => null,
-        } as never);
-
-        try {
-        await controller.getUserPosition({ meta: {} });
-        throw new Error('Expected unauthenticated request to fail');
-        } catch (error) {
-        const rpcError = (error as { getError(): unknown }).getError() as {
-            httpStatus: number;
-        };
-        expect(rpcError.httpStatus).toBe(401);
-        }
-    });
-
     test('rejects unauthenticated requests', async () => {
         const controller = new LeaderboardController({
         getWeeklyLeaderboard: async () => ({

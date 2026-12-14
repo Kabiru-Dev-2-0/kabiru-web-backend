@@ -5,27 +5,23 @@ import {
   GetChallengeProgressDto,
   UpdateChallengeProgressDto,
 } from './dto/update-challenge-progress.dto';
-import { unwrapRpcPayload } from '../common/rpc-payload.util';
 
 @Controller()
 export class ChallengeProgressController {
   constructor(private readonly challengeService: ChallengeProgressService) {}
 
   @MessagePattern('progress.challenge.get')
-  getProgress(@Payload() rawPayload: unknown) {
-    const payload = unwrapRpcPayload<GetChallengeProgressDto>(rawPayload);
+  getProgress(@Payload() payload: GetChallengeProgressDto) {
     return this.challengeService.getProgress(payload);
   }
 
   @MessagePattern('progress.challenge.list')
-  getUserChallenges(@Payload() rawPayload: unknown) {
-    const payload = unwrapRpcPayload<{ userId: string; periodStart?: string }>(rawPayload);
-    return this.challengeService.getUserChallenges(payload.userId, payload.periodStart);
+  getUserChallenges(@Payload() payload: { userId: string }) {
+    return this.challengeService.getUserChallenges(payload.userId);
   }
 
   @MessagePattern('progress.challenge.update')
-  updateProgress(@Payload() rawPayload: unknown) {
-    const payload = unwrapRpcPayload<UpdateChallengeProgressDto>(rawPayload);
+  updateProgress(@Payload() payload: UpdateChallengeProgressDto) {
     return this.challengeService.updateProgress(payload);
   }
 }

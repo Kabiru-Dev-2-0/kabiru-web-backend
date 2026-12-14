@@ -35,10 +35,7 @@ import {
   type UserRole,
   type LeaderboardEntryDto,
   type LeaderboardResultDto,
-  type ChallengeCatalogItemDto,
-  type StudentProfileDto,
 } from '@kabiru/contracts';
-import { mapStudentProfile } from './student-profile.mapper';
 
 type GatewayHeaders = Record<string, string | undefined>;
 type JsonBody = Record<string, unknown>;
@@ -584,110 +581,6 @@ export class AppController {
       { userId: actor?.userId },
       { timeoutMs: RPC_TIMEOUTS.user, actor },
     );
-  }
-
-  @Get('students/me/profile')
-  async getStudentProfile(@Headers() headers: GatewayHeaders) {
-    const requestId = getRequestId(headers);
-    const student = requireRoles(
-      await this.resolveActor(headers, false),
-      ['student'],
-      requestId,
-    );
-    const meta = this.buildMeta(headers, student);
-    const today = new Date().toISOString().slice(0, 10);
-
-    const [
-      profile,
-      ranks,
-      position,
-      challenges,
-      challengeProgress,
-      streak,
-      exp,
-    ] = await Promise.all([
-      sendTo<{
-        fullName: string;
-        avatarUrl?: string | null;
-      }>(
-        this.userClient,
-        USER_PATTERNS.PROFILE_GET,
-        { userId: student.userId },
-        meta,
-        RPC_TIMEOUTS.user,
-      ),
-      sendTo<Array<{
-        menu: string;
-        averagePoint: number | string;
-        rankTier: { name: string };
-      }>>(
-        this.progressClient,
-        PROGRESS_PATTERNS.RANK_LIST,
-        { userId: student.userId },
-        meta,
-        RPC_TIMEOUTS.progressRead,
-      ),
-      sendTo<number | null>(
-        this.progressClient,
-        PROGRESS_PATTERNS.LEADERBOARD_USER_POSITION,
-        {},
-        meta,
-        RPC_TIMEOUTS.progressRead,
-      ),
-      sendTo<ChallengeCatalogItemDto[]>(
-        this.learningClient,
-        LEARNING_PATTERNS.CHALLENGE_LIST,
-        {
-          level: student.educationLevelCode ?? 'SMA',
-          onlyActive: true,
-        },
-        meta,
-        RPC_TIMEOUTS.learningRead,
-      ),
-      sendTo<Array<{
-        challengeId: string;
-        periodStart: string | Date;
-        currentValue: number;
-      }>>(
-        this.progressClient,
-        PROGRESS_PATTERNS.CHALLENGE_LIST,
-      { userId: student.userId, periodStart: today },
-        meta,
-        RPC_TIMEOUTS.progressRead,
-      ),
-      sendTo<{ currentStreak: number }>(
-        this.progressClient,
-        PROGRESS_PATTERNS.STREAK_GET,
-        { userId: student.userId },
-        meta,
-        RPC_TIMEOUTS.progressRead,
-      ),
-      sendTo<{
-        totalExp: number | string;
-        currentLevel: { name: string } | null;
-        nextLevel: { name: string } | null;
-        expToNextLevel: number;
-      }>(
-        this.progressClient,
-        PROGRESS_PATTERNS.EXPERIENCE_USER_LEVEL,
-        { userId: student.userId },
-        meta,
-        RPC_TIMEOUTS.progressRead,
-      ),
-    ]);
-
-    const data: StudentProfileDto = mapStudentProfile({
-      profile,
-      ranks,
-      position,
-      challenges,
-      challengeProgress,
-      streak,
-      exp,
-      today,
-    });
-
-    return formatSuccessResponse(requestId, data);
   }
 
   @Patch('users/me/profile')
