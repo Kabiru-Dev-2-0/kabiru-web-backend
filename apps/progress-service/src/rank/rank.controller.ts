@@ -2,18 +2,21 @@ import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import { RankService } from './rank.service';
 import { CreateRankTierDto, UpdateRankDto } from './dto/update-rank.dto';
+import { unwrapRpcPayload } from '../common/rpc-payload.util';
 
 @Controller()
 export class RankController {
   constructor(private readonly rankService: RankService) {}
 
   @MessagePattern('progress.rank.get')
-  getUserRank(@Payload() payload: { userId: string; menu: string }) {
+  getUserRank(@Payload() rawPayload: unknown) {
+    const payload = unwrapRpcPayload<{ userId: string; menu: string }>(rawPayload);
     return this.rankService.getUserRank(payload.userId, payload.menu);
   }
 
   @MessagePattern('progress.rank.list')
-  getUserRanks(@Payload() payload: { userId: string }) {
+  getUserRanks(@Payload() rawPayload: unknown) {
+    const payload = unwrapRpcPayload<{ userId: string }>(rawPayload);
     return this.rankService.getUserRanks(payload.userId);
   }
 

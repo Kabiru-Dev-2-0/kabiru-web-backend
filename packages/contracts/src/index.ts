@@ -13,3 +13,4 @@ export * from './game/game.schemas';
 export * from './patterns/progress.patterns';
 export * from './progress/leaderboard.dto';
 export * from './progress/leaderboard.schemas';
+export * from './progress/student-profile.dto';

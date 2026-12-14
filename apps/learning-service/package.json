@@ -2,8 +2,8 @@
   "name": "@learning-service/learning-service",
   "private": true,
   "scripts": {
-    "start:dev": "nest start --watch",
-    "build": "nest build",
+    "start:dev": "bun run prisma:generate && nest start --watch",
+    "build": "bun run prisma:generate && nest build",
     "start:prod": "bun run dist/main.js",
     "test": "bun test",
     "smoke:tcp": "bun run scripts/smoke-tcp.ts",
