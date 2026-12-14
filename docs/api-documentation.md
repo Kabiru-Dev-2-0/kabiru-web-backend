@@ -158,7 +158,10 @@ Seluruh akun berikut memiliki password default: **`password123`**
   {
     "email": "siswa.baru@kabiru.id",
     "password": "password123",
-    "fullName": "Ahmad Siswa Baru"
+    "username": "ahmad.siswa",
+    "schoolName": "SMA Negeri 1 Kabiru",
+    "educationLevel": "SMA",
+    "avatarUrl": "https://cdn.kabiru.id/avatars/ahmad.png"
   }
   ```
 * **Expected Response (`201 Created`):**
@@ -170,6 +173,22 @@ Seluruh akun berikut memiliki password default: **`password123`**
       "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
       "expiresIn": 900
+    },
+    "meta": {
+      "requestId": "22ff5d4b-70c1-4bcf-8705-cb66bfde9301"
+    }
+  }
+  ```
+
+#### 2a. `GET /auth/username-availability?username=ahmad.siswa`
+* **Use Case:** Memeriksa apakah username dapat digunakan sebelum mengirimkan formulir registrasi.
+* **Akses:** Publik.
+* **Expected Response (`200 OK`):**
+  ```json
+  {
+    "data": {
+      "username": "ahmad.siswa",
+      "available": true
     },
     "meta": {
       "requestId": "22ff5d4b-70c1-4bcf-8705-cb66bfde9301"

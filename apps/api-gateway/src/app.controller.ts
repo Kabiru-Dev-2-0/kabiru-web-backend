@@ -24,13 +24,17 @@ import {
   DEVELOPER_AND_ADMIN_ROLES,
   GAME_PATTERNS,
   LEARNING_PATTERNS,
+  SubmitGameResultSchema,
   USER_PATTERNS,
   USER_ROLES,
+  PROGRESS_PATTERNS,
   type ActorContext,
   type ApiSuccessResponse,
   type InternalRequest,
   type PaginationMeta,
   type UserRole,
+  type LeaderboardEntryDto,
+  type LeaderboardResultDto,
 } from '@kabiru/contracts';
 
 type GatewayHeaders = Record<string, string | undefined>;
@@ -43,10 +47,13 @@ const AI_PATTERNS = {
   OLLAMA_STATUS: 'ai.ollama.status',
   GENERATE: 'ai.generate',
   SUBMIT: 'ai.submit',
+  HINT_GENERATE: 'ai.hint.generate',
 } as const;
 
 const RPC_TIMEOUTS = {
   auth: 3000,
+  authOAuth: 10000,
+  authMail: 12000,
   user: 3000,
   learningRead: 4000,
   learningWrite: 8000,
@@ -397,6 +404,20 @@ export class AppController {
   // AUTH
   // ==========================================
 
+  @Get('auth/username-availability')
+  checkUsernameAvailability(
+    @Query('username') username: string | undefined,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.forwardPublic(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.CHECK_USERNAME_AVAILABILITY,
+      { username },
+      RPC_TIMEOUTS.auth,
+    );
+  }
+
   @Post('auth/register')
   async register(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
     const requestId = getRequestId(headers);
@@ -421,8 +442,11 @@ export class AppController {
         USER_PATTERNS.PROFILE_CREATE,
         {
           userId: authResult.userId,
-          fullName: body.fullName,
+          fullName: body.username,
           role: authResult.role,
+          avatarUrl: body.avatarUrl,
+          schoolName: body.schoolName,
+          educationLevel: body.educationLevel,
         },
         this.buildMeta(headers, { userId: authResult.userId, role: authResult.role }),
         RPC_TIMEOUTS.user,
@@ -443,6 +467,104 @@ export class AppController {
   @Post('auth/refresh')
   refresh(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
     return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.REFRESH, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/logout')
+  logout(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.LOGOUT, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/activate')
+  activateAccount(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.ACTIVATE_ACCOUNT, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/mfa/verify')
+  verifyMfa(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(this.authClient, headers, AUTH_PATTERNS.MFA_VERIFY, body, RPC_TIMEOUTS.auth);
+  }
+
+  @Post('auth/mfa/setup')
+  async setupMfa(@Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.MFA_SETUP,
+      { userId: actor?.userId },
+      { timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
+  @Post('auth/mfa/enable')
+  async enableMfa(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.MFA_ENABLE,
+      { userId: actor?.userId, code: body.code },
+      { timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
+  @Post('auth/mfa/disable')
+  async disableMfa(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.MFA_DISABLE,
+      { userId: actor?.userId, password: body.password, code: body.code },
+      { timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
+  }
+
+  /**
+   * POST /v1/auth/google (Opsi B: SPA Authorization Code Flow)
+   * Menukar authorization code dari Google Sign-In frontend menjadi token Kabiru,
+   * menyimpan token Google terenkripsi di auth-service, dan menyinkronkan profil ke user-service.
+   */
+  @Post('auth/google')
+  async googleAuth(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const authResult = await sendTo<{
+      userId: string;
+      email: string;
+      fullName: string;
+      avatarUrl?: string | null;
+      role: UserRole;
+      accessToken: string;
+      refreshToken: string;
+      expiresIn: number;
+      isNewUser: boolean;
+    }>(
+      this.authClient,
+      AUTH_PATTERNS.GOOGLE_AUTH,
+      body,
+      this.buildMeta(headers),
+      RPC_TIMEOUTS.authOAuth,
+    );
+
+    // Orkestrasi profil user di user-service secara idempotent (membuat profil jika belum ada)
+    try {
+      await sendTo<unknown>(
+        this.userClient,
+        USER_PATTERNS.PROFILE_CREATE,
+        {
+          userId: authResult.userId,
+          fullName: authResult.fullName,
+          avatarUrl: authResult.avatarUrl ?? null,
+          role: authResult.role,
+        },
+        this.buildMeta(headers, { userId: authResult.userId, role: authResult.role }),
+        RPC_TIMEOUTS.user,
+      );
+    } catch (err) {
+      console.warn('[Gateway] Gagal sinkronisasi profil user Google:', err);
+    }
+
+    return formatSuccessResponse(requestId, authResult);
   }
 
   // ==========================================
@@ -637,7 +759,7 @@ export class AppController {
       AUTH_PATTERNS.ADMIN_CREATE_USER,
       body,
       this.buildMeta(headers, actor),
-      RPC_TIMEOUTS.auth,
+      RPC_TIMEOUTS.authMail,
     );
 
     try {
@@ -661,6 +783,38 @@ export class AppController {
     }
 
     return formatSuccessResponse(requestId, authResult);
+  }
+
+  /**
+   * POST /v1/users/:userId/resend-activation (Khusus Admin)
+   * Mengirim ulang One-Time Activation Link untuk akun yang belum aktif.
+   */
+  @Post('users/:userId/resend-activation')
+  async adminResendActivation(@Param('userId') userId: string, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.ADMIN_RESEND_ACTIVATION,
+      { userId },
+      { allowedRoles: ADMIN_ROLES, timeoutMs: RPC_TIMEOUTS.authMail, actor },
+    );
+  }
+
+  /**
+   * POST /v1/users/:userId/mfa/reset (Khusus Admin)
+   * Menonaktifkan MFA pengguna yang kehilangan perangkat dan mencabut seluruh refresh token-nya.
+   */
+  @Post('users/:userId/mfa/reset')
+  async adminResetMfa(@Param('userId') userId: string, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.authClient,
+      headers,
+      AUTH_PATTERNS.ADMIN_RESET_MFA,
+      { userId },
+      { allowedRoles: ADMIN_ROLES, timeoutMs: RPC_TIMEOUTS.auth, actor },
+    );
   }
 
   // ==========================================
@@ -705,6 +859,43 @@ export class AppController {
   @Get('learning/materials/:materialId')
   materialDetail(@Param('materialId') materialId: string, @Headers() headers: GatewayHeaders) {
     return this.learningRead(headers, LEARNING_PATTERNS.MATERIAL_GET_DETAIL, { materialId });
+  }
+
+  // 6. SMA - Practice Studi Kasus per Materi
+  @Get('learning/materials/:materialId/practices')
+  materialPractices(@Param('materialId') materialId: string, @Headers() headers: GatewayHeaders) {
+    return this.learningRead(headers, LEARNING_PATTERNS.PRACTICE_LIST_BY_MATERIAL, { materialId });
+  }
+
+  // 7. SMA - Quiz per Materi (Berelasi dengan GameModuleVersion)
+  @Get('learning/materials/:materialId/quizzes')
+  materialQuizzes(@Param('materialId') materialId: string, @Headers() headers: GatewayHeaders) {
+    return this.learningRead(headers, LEARNING_PATTERNS.QUIZ_LIST_BY_MATERIAL, { materialId });
+  }
+
+  // Buka Hint Bertingkat (Level 1: pseudocode, Level 2: cloze_code, Level 3: full_code)
+  @Get('learning/tests/:testId/hints/:level')
+  testHintByLevel(
+    @Param('testId') testId: string,
+    @Param('level') level: string,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.learningRead(headers, LEARNING_PATTERNS.TEST_GET_HINT_BY_LEVEL, { testId, level });
+  }
+
+  @Get('learning/tests/:testId')
+  testDetail(@Param('testId') testId: string, @Headers() headers: GatewayHeaders) {
+    return this.learningRead(headers, LEARNING_PATTERNS.TEST_GET_DETAIL, { testId });
+  }
+
+  @Get('learning/challenges')
+  challenges(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    return this.learningRead(headers, LEARNING_PATTERNS.CHALLENGE_LIST, query);
+  }
+
+  @Get('learning/badges')
+  badges(@Headers() headers: GatewayHeaders) {
+    return this.learningRead(headers, LEARNING_PATTERNS.BADGE_LIST, {});
   }
 
   // ==========================================
@@ -764,6 +955,25 @@ export class AppController {
     return this.learningWrite(headers, LEARNING_PATTERNS.MATERIAL_DELETE, { materialId });
   }
 
+  @Post('learning/tests')
+  createTest(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.TEST_CREATE, body);
+  }
+
+  @Patch('learning/tests/:testId')
+  updateTest(
+    @Param('testId') testId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.TEST_UPDATE, { ...body, testId });
+  }
+
+  @Delete('learning/tests/:testId')
+  deleteTest(@Param('testId') testId: string, @Headers() headers: GatewayHeaders) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.TEST_DELETE, { testId });
+  }
+
   // ==========================================
   // LEARNING: ASSET STORAGE
   // ==========================================
@@ -803,8 +1013,8 @@ export class AppController {
 
   @Post('game/modules')
   createGameModule(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
-    const allowedRoles = body?.source === 'custom' ? DEVELOPER_AND_ADMIN_ROLES : AUTHORING_ROLES;
-    return this.learningWrite(headers, GAME_PATTERNS.MODULE_CREATE, body, allowedRoles);
+    // FR-20b: Guru, Developer, dan Admin dapat memilih jalur template maupun custom
+    return this.learningWrite(headers, GAME_PATTERNS.MODULE_CREATE, body, AUTHORING_ROLES);
   }
 
   @Get('game/modules/:moduleId')
@@ -863,7 +1073,20 @@ export class AppController {
       headers,
       GAME_PATTERNS.VERSION_SAVE_CUSTOM_FILES,
       { ...body, versionId },
-      DEVELOPER_AND_ADMIN_ROLES,
+      AUTHORING_ROLES,
+    );
+  }
+
+  @Post('game/versions/:versionId/reset-template-files')
+  resetGameVersionTemplateFiles(
+    @Param('versionId') versionId: string,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.learningWrite(
+      headers,
+      GAME_PATTERNS.VERSION_RESET_TEMPLATE_FILES,
+      { versionId },
+      AUTHORING_ROLES,
     );
   }
 
@@ -915,27 +1138,185 @@ export class AppController {
     });
   }
 
+  /**
+   * POST /v1/ai/hints (Integrasi Quiz -> Learning Service -> AI Hint Service)
+   * Otomatis mengambil konteks soal (questionType, prompt, payload/gameConfig) dari learning-service
+   * jika Frontend hanya mengirimkan testId, lalu meneruskannya ke ai-service ('ai.hint.generate').
+   */
+  @Post('ai/hints')
+  async aiGenerateHint(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+
+    let enrichedPayload: Record<string, unknown> = {
+      ...body,
+      userId: body.userId ?? actor?.userId,
+    };
+
+    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType)) {
+      try {
+        const ctx = await sendTo<{
+          questionType: string;
+          prompt: string;
+          payload: Record<string, unknown> | null;
+        }>(
+          this.learningClient,
+          LEARNING_PATTERNS.INTERNAL_TEST_GET_HINT_CTX,
+          { testId: body.testId },
+          this.buildMeta(headers, actor),
+          RPC_TIMEOUTS.learningRead,
+        );
+        enrichedPayload = {
+          ...enrichedPayload,
+          questionType: body.questionType ?? ctx.questionType,
+          prompt: body.prompt ?? ctx.prompt,
+          payload: body.payload ?? ctx.payload ?? {},
+        };
+      } catch {
+        // Jika testId tidak ditemukan di DB, tetap teruskan body apa adanya ke ai-service
+      }
+    }
+
+    const result = await sendTo<unknown>(
+      this.aiClient,
+      AI_PATTERNS.HINT_GENERATE,
+      enrichedPayload,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.aiHint,
+    );
+
+    return formatSuccessResponse(requestId, result);
+  }
+
   // ==========================================
   // PROGRESS SERVICE
   // ==========================================
 
   /**
-   * progress-service belum punya handler 'progress.submission.create'.
-   * Sebelumnya request ini menggantung sampai timeout (504). Sekarang fail-fast 501 setelah autentikasi,
-   * sampai handler di progress-service diimplementasikan.
+   * POST /v1/progress/submissions
+   * Mengevaluasi hasil penyelesaian game kuis pada Materi (normalisasi skor bintang/poin -> 0..100),
+   * mencatat Submission + Score, serta mencairkan EXP berdasarkan MasteryRule CMS secara anti-farming.
    */
   @Post('progress/submissions')
-  async createSubmission(@Headers() headers: GatewayHeaders) {
-    await this.resolveActor(headers, false);
-    throw new HttpException(
-      {
+  async createSubmission(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+    if (!actor) {
+      throw new UnauthorizedException({
         error: {
-          code: 'NOT_IMPLEMENTED',
-          message: 'Endpoint submission belum tersedia di progress-service.',
+          code: 'UNAUTHENTICATED',
+          message: 'Login diperlukan untuk menyimpan hasil permainan.',
         },
-        meta: { requestId: getRequestId(headers) },
-      },
-      HttpStatus.NOT_IMPLEMENTED,
+        meta: { requestId },
+      });
+    }
+
+    const parsed = SubmitGameResultSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: parsed.error.issues[0]?.message ?? 'Payload hasil permainan tidak valid.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // 1. Verifikasi keberadaan soal/kuis di learning-service
+    const testMeta = await sendTo<{ id: string; points: number; maxAttempts: number | null }>(
+      this.learningClient,
+      LEARNING_PATTERNS.INTERNAL_TEST_GET_FOR_EVAL,
+      { testId: parsed.data.testId },
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.learningRead,
     );
+
+    // 2. Normalisasi skor & cairkan EXP di progress-service (dikembalikan ke Host -> kabiru:result)
+    const submissionResult = await sendTo<unknown>(
+      this.progressClient,
+      PROGRESS_PATTERNS.SUBMISSION_CREATE,
+      {
+        ...parsed.data,
+        userId: actor.userId,
+        maxScore: 100,
+        testPoints: testMeta.points,
+      },
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.progressTransaction,
+    );
+
+    return formatSuccessResponse(requestId, submissionResult);
+  }
+
+    /**
+   * GET /v1/progress/leaderboard
+   *
+   * Mengambil leaderboard mingguan dari progress-service.
+   * Profil pengguna dilengkapi melalui user-service.
+   */
+  @Get('progress/leaderboard')
+  async getLeaderboard(
+    @Query() query: QueryParams,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    const actor = await this.resolveActor(
+      headers,
+      false,
+    );
+
+    const requestId = getRequestId(headers);
+
+    const result = await sendTo<LeaderboardResultDto>(
+      this.progressClient,
+      PROGRESS_PATTERNS.LEADERBOARD_GET,
+      query,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.progressRead,
+    );
+
+    const userIds = result.items.map((item) => item.userId);
+    const profiles = userIds.length === 0
+      ? []
+      : await sendTo<
+          Array<{
+            userId: string;
+            fullName: string;
+            avatarUrl?: string | null;
+          }>
+        >(
+          this.userClient,
+          USER_PATTERNS.PROFILE_LIST,
+          { userIds },
+          this.buildMeta(headers, actor),
+          RPC_TIMEOUTS.user,
+        ).catch(() => []);
+
+    const profileMap = new Map(
+      (profiles ?? []).map((profile) => [
+        profile.userId,
+        profile,
+      ]),
+    );
+
+    const enrichedItems: LeaderboardEntryDto[] =
+      result.items.map((item) => {
+        const profile = profileMap.get(item.userId);
+
+        return {
+          ...item,
+
+          fullName: profile?.fullName ?? null,
+
+          avatarUrl: profile?.avatarUrl ?? null,
+        };
+      });
+
+    return formatSuccessResponse(requestId, {
+      items: enrichedItems,
+      pagination: result.pagination,
+    });
   }
 }
