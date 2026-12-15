@@ -155,6 +155,8 @@ export class AuthService {
             username,
             fullName: username,
             avatarUrl,
+            schoolName: payload.schoolName ?? null,
+            educationLevel: payload.educationLevel ?? null,
             passwordHash,
             role: PrismaUserRole.STUDENT,
             emailVerified: false,
