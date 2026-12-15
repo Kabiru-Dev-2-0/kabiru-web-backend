@@ -89,3 +89,21 @@ export interface ListUsersQueryDto {
     search?: string;
     userIds?: string[];
 }
+
+// Google OAuth
+export interface GoogleOAuthExchangeRequest {
+    code: string;
+    redirectUri: string;
+}
+
+export interface GoogleOAuthExchangeResponse {
+    userId: string;
+    role: UserRole;
+    email: string;
+    fullName: string;
+    avatarUrl: string | null;
+    isNewUser: boolean;
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+}
