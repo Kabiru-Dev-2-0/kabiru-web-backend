@@ -1,5 +1,5 @@
-import { Controller } from '@nestjs/common';
-import { MessagePattern, Payload } from '@nestjs/microservices';
+import { Controller } from "@nestjs/common";
+import { MessagePattern, Payload } from "@nestjs/microservices";
 import {
   AUTH_PATTERNS,
   type ActivateAccountRequest,
@@ -20,15 +20,20 @@ import {
   type RegisterRequest,
   type UpdateUserRoleRequest,
   type VerifyTokenRequest,
-} from '@kabiru/contracts';
-import { AuthService } from './auth.service';
+  type OnboardRequest
+} from "@kabiru/contracts";
+import { AuthService } from "./auth.service";
 
 function unwrapPayload<T>(payload: unknown): Partial<T> {
-  if (typeof payload === 'object' && payload !== null && 'data' in payload) {
+  if (typeof payload === "object" && payload !== null && "data" in payload) {
     const inner = (payload as InternalRequest<T>).data;
-    return (typeof inner === 'object' && inner !== null ? inner : {}) as Partial<T>;
+    return (
+      typeof inner === "object" && inner !== null ? inner : {}
+    ) as Partial<T>;
   }
-  return (typeof payload === 'object' && payload !== null ? payload : {}) as Partial<T>;
+  return (
+    typeof payload === "object" && payload !== null ? payload : {}
+  ) as Partial<T>;
 }
 
 @Controller()
@@ -37,7 +42,9 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.REGISTER)
   register(@Payload() rawPayload: unknown) {
-    return this.authService.register(unwrapPayload<RegisterRequest>(rawPayload));
+    return this.authService.register(
+      unwrapPayload<RegisterRequest>(rawPayload),
+    );
   }
 
   @MessagePattern(AUTH_PATTERNS.CHECK_USERNAME_AVAILABILITY)
@@ -113,12 +120,16 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.MFA_SETUP)
   setupMfa(@Payload() rawPayload: unknown) {
-    return this.authService.setupMfa(unwrapPayload<MfaSetupRequest>(rawPayload));
+    return this.authService.setupMfa(
+      unwrapPayload<MfaSetupRequest>(rawPayload),
+    );
   }
 
   @MessagePattern(AUTH_PATTERNS.MFA_ENABLE)
   enableMfa(@Payload() rawPayload: unknown) {
-    return this.authService.enableMfa(unwrapPayload<MfaEnableRequest>(rawPayload));
+    return this.authService.enableMfa(
+      unwrapPayload<MfaEnableRequest>(rawPayload),
+    );
   }
 
   @MessagePattern(AUTH_PATTERNS.MFA_VERIFY)
@@ -140,5 +151,10 @@ export class AppController {
     return this.authService.adminResetMfa(
       unwrapPayload<AdminResetMfaRequest>(rawPayload),
     );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.ONBOARD)
+  onboard(@Payload() rawPayload: unknown) {
+    return this.authService.onboard(unwrapPayload<OnboardRequest>(rawPayload));
   }
 }

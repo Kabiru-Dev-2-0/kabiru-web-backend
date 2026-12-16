@@ -31,6 +31,8 @@ import {
   type VerifyTokenRequest,
   type VerifyTokenResponse,
   type UsernameAvailabilityResponse,
+  type OnboardRequest,
+  type OnboardResponse,
 } from '@kabiru/contracts';
 import { PrismaService } from './prisma/prisma.service';
 import { TokenService } from './token/token.service';
@@ -986,7 +988,39 @@ export class AuthService {
     });
 
     this.logger.log(`adminResetMfa userId=${user.id}`);
-
+    
     return { userId: user.id, mfaEnabled: false };
+  }
+
+  async onboard(payload: Partial<OnboardResponse>): Promise<Partial<OnboardResponse>> {
+    const {userId, ...data } = payload;
+    const user = await this.prisma.appUser.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive || user.deletedAt) {
+      throw new RpcException(
+        createServiceError({
+          code: 'AUTH_ACCOUNT_INACTIVE',
+          httpStatus: 403,
+          message: 'Akun tidak aktif.',
+        }),
+      );
+    }
+
+    try{
+      const user = await this.prisma.appUser.update({
+        where: { id: userId },
+        data
+      });
+      this.logger.log(`Update onboard on userId=${user.id}`)
+      return payload
+    }catch(e){
+      throw new RpcException(
+        createServiceError({
+          code: "INTERNAL_ERROR",
+          httpStatus: 500,
+          message: 'Terjadi kesalahan saat memperbarui data pengguna.',
+        })
+      )
+    }
+
   }
 }
