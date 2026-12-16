@@ -34,12 +34,37 @@ export interface EducationLevelItemDto {
 }
 
 // 2. GET /learning/subjects?level=SMA (Page Eksplorasi)
+export interface StudentSubjectProgressDto {
+  finished: number;
+  total: number;
+}
+
 export interface SubjectItemDto {
   id: string;
   educationLevelId: string;
   educationLevelCode: EducationLevelCode;
   name: string;
   publishedTopicCount: number;
+  finished?: number;
+  total?: number;
+}
+
+export interface SubjectProgressContextDto {
+  subjectId: string;
+  topics: Array<{
+    topicId: string;
+    materials: MaterialProgressContextDto[];
+  }>;
+}
+
+export interface MaterialProgressContextDto {
+  materialId: string;
+  testIds: string[];
+}
+
+export interface TopicProgressContextDto {
+  topicId: string;
+  materials: MaterialProgressContextDto[];
 }
 
 // 3. GET /learning/topics?level=SMA&subjectId=... (Page Detail Eksplorasi & Page Belajar)
@@ -53,6 +78,9 @@ export interface TopicItemDto {
   coverAsset: AssetSummaryDto | null;
   status: ContentStatusDto;
   publishedMaterialCount: number;
+  subject?: StudentSubjectProgressDto;
+  finished?: number;
+  total?: number;
 }
 
 // 4. GET /learning/materials?topicId=... (Page Belajar / Jalur Duolingo)
@@ -68,6 +96,9 @@ export interface MaterialListItemDto {
   status: ContentStatusDto;
   publishedTestCount: number;
   updatedAt: string;
+  topic?: StudentSubjectProgressDto;
+  finished?: number;
+  total?: number;
 }
 
 export interface PublicTestCaseDto {

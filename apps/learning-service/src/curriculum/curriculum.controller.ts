@@ -13,8 +13,10 @@ import {
   ListSubjectsQuerySchema,
   ListTopicsQuerySchema,
   MaterialIdParamSchema,
+  SubjectProgressContextQuerySchema,
   SubjectIdParamSchema,
   TestIdParamSchema,
+  TopicProgressContextQuerySchema,
   TopicIdParamSchema,
   UpdateMaterialPayloadSchema,
   UpdateSubjectPayloadSchema,
@@ -26,7 +28,9 @@ import {
   type MaterialListItemDto,
   type MutationResultDto,
   type SubjectItemDto,
+  type SubjectProgressContextDto,
   type TopicItemDto,
+  type TopicProgressContextDto,
 } from '@kabiru/contracts';
 import { extractActor, validateRpcData } from '../common/rpc-validation.util';
 import { CurriculumService, type PaginatedResult } from './curriculum.service';
@@ -47,6 +51,22 @@ export class CurriculumController {
   listSubjects(@Payload() payload: unknown): Promise<SubjectItemDto[]> {
     const query = validateRpcData(ListSubjectsQuerySchema, payload);
     return this.curriculumService.listSubjects(query);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.INTERNAL_SUBJECT_PROGRESS_CONTEXT)
+  listSubjectProgressContext(
+    @Payload() payload: unknown,
+  ): Promise<SubjectProgressContextDto[]> {
+    const query = validateRpcData(SubjectProgressContextQuerySchema, payload);
+    return this.curriculumService.listSubjectProgressContext(query);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.INTERNAL_TOPIC_PROGRESS_CONTEXT)
+  listTopicProgressContext(
+    @Payload() payload: unknown,
+  ): Promise<TopicProgressContextDto[]> {
+    const query = validateRpcData(TopicProgressContextQuerySchema, payload);
+    return this.curriculumService.listTopicProgressContext(query);
   }
 
   @MessagePattern(LEARNING_PATTERNS.TOPIC_LIST)

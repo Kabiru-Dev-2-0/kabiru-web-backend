@@ -41,12 +41,16 @@ import {
   type QuizItemDto,
   type SubjectIdParamDto,
   type SubjectItemDto,
+  type SubjectProgressContextDto,
+  type SubjectProgressContextQueryDto,
   type TestForEvaluationInternalDto,
   type TestHintContextInternalDto,
   type TestHintDetailDto,
   type TestIdParamDto,
   type TopicIdParamDto,
   type TopicItemDto,
+  type TopicProgressContextDto,
+  type TopicProgressContextQueryDto,
   type UpdateMaterialPayloadDto,
   type UpdateSubjectPayloadDto,
   type UpdateTestPayloadDto,
@@ -118,6 +122,63 @@ export class CurriculumService {
     return rows.map(toSubjectItemDto);
   }
 
+  async listSubjectProgressContext(
+    query: SubjectProgressContextQueryDto,
+  ): Promise<SubjectProgressContextDto[]> {
+    const rows = await this.prisma.topic.findMany({
+      where: {
+        status: ContentStatus.PUBLISHED,
+        visibility: VisibilityType.PUBLIC,
+        deletedAt: null,
+        ...(query.subjectId ? { subjectId: query.subjectId } : {}),
+        subject: {
+          educationLevel: { code: query.level },
+          ...(query.search
+            ? { name: { contains: query.search, mode: 'insensitive' } }
+            : {}),
+        },
+      },
+      select: {
+        id: true,
+        subjectId: true,
+        materials: {
+          where: {
+            status: ContentStatus.PUBLISHED,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            tests: {
+              where: {
+                status: ContentStatus.PUBLISHED,
+                deletedAt: null,
+              },
+              select: { id: true },
+            },
+          },
+        },
+      },
+    });
+
+    const topicsBySubject = new Map<string, SubjectProgressContextDto['topics']>();
+    for (const row of rows) {
+      const topics = topicsBySubject.get(row.subjectId) ?? [];
+      topics.push({
+        topicId: row.id,
+        materials: row.materials.map((material) => ({
+          materialId: material.id,
+          testIds: material.tests.map((test) => test.id),
+        })),
+      });
+      topicsBySubject.set(row.subjectId, topics);
+    }
+
+    return Array.from(topicsBySubject, ([subjectId, topics]) => ({
+      subjectId,
+      topics,
+    }));
+  }
+
   async listTopics(
     query: ListTopicsQueryDto,
     actor: ActorContext | null,
@@ -183,6 +244,48 @@ export class CurriculumService {
         totalPages: totalItems === 0 ? 0 : Math.ceil(totalItems / query.limit),
       },
     };
+  }
+
+  async listTopicProgressContext(
+    { topicIds }: TopicProgressContextQueryDto,
+  ): Promise<TopicProgressContextDto[]> {
+    if (topicIds.length === 0) return [];
+
+    const rows = await this.prisma.topic.findMany({
+      where: {
+        id: { in: topicIds },
+        deletedAt: null,
+        status: ContentStatus.PUBLISHED,
+        visibility: VisibilityType.PUBLIC,
+      },
+      select: {
+        id: true,
+        materials: {
+          where: {
+            status: ContentStatus.PUBLISHED,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            tests: {
+              where: {
+                status: ContentStatus.PUBLISHED,
+                deletedAt: null,
+              },
+              select: { id: true },
+            },
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      topicId: row.id,
+      materials: row.materials.map((material) => ({
+        materialId: material.id,
+        testIds: material.tests.map((test) => test.id),
+      })),
+    }));
   }
 
   async listMaterials(

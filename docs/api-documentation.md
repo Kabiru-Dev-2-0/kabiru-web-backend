@@ -403,16 +403,24 @@ Seluruh akun berikut memiliki password default: **`password123`**
     "meta": { "requestId": "..." }
   }
   ```
+* **Progres siswa:** Setiap item menambahkan `finished` dan `total`, masing-masing jumlah topik selesai dan jumlah topik terpublikasi.
+  Topik selesai jika memiliki minimal satu materi terpublikasi dan setiap materinya memiliki minimal satu tes terpublikasi yang semuanya berstatus `COMPLETED`.
 
 #### 9. `GET /learning/topics?level=SMA&subjectId=...&page=1&limit=20`
 * **Use Case:** Menampilkan silabus / daftar bab topik belajar. Endpoint ini cerdas membaca konteks aktor: jika diakses oleh siswa/publik, topik berstatus `draft` akan otomatis disembunyikan. Namun jika diakses guru, semua draft akan tampil.
 * **Query Params:** `level` (wajib), `subjectId` (opsional), `page` (default 1), `limit` (default 20).
-* **Expected Response (`200 OK`):** Mengembalikan array topik beserta `meta.pagination`.
+* **Expected Response (`200 OK`):** Mengembalikan daftar topik beserta `meta.pagination`. Untuk siswa, setiap item menambahkan:
+  * `subject: { finished, total }`: jumlah topik selesai dan total topik terpublikasi pada subject.
+  * `finished` / `total`: jumlah materi selesai dan total materi terpublikasi pada topik tersebut.
+  * Materi selesai jika memiliki minimal satu tes terpublikasi dan semua tesnya berstatus `COMPLETED`.
 
 #### 10. `GET /learning/materials?topicId=...&page=1&limit=50`
 * **Use Case:** Menampilkan daftar materi / sub-bab / alur linear belajar di dalam sebuah topik (seperti tampilan roadmap / level Duolingo).
 * **Query Params:** `topicId` (wajib), `status` (opsional jika role guru), `page`, `limit`.
-* **Expected Response (`200 OK`):** Mengembalikan daftar item materi beserta jumlah tes/kuis yang ada di dalamnya.
+* **Expected Response (`200 OK`):** Mengembalikan daftar item materi beserta jumlah tes/kuis yang ada di dalamnya. Untuk siswa, setiap item menambahkan:
+  * `topic: { finished, total }`: jumlah materi selesai dan total materi terpublikasi pada topik.
+  * `finished` / `total`: jumlah tes materi ini yang memiliki `ProgressTest` berstatus `COMPLETED` untuk siswa tersebut dan jumlah tes terpublikasinya.
+  * Topik tanpa materi dan materi tanpa tes tidak dihitung selesai.
 
 #### 11. `GET /learning/materials/:materialId`
 * **Use Case:** Halaman Ruang Belajar Siswa. Mengambil konten isi bacaan materi (Markdown), rangkuman, capaian belajar, tombol navigasi bab selanjutnya/sebelumnya, serta latihan soal.

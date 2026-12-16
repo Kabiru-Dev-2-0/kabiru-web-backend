@@ -34,6 +34,12 @@ export const ListSubjectsQuerySchema = z.object({
   search: z.string().trim().max(100, 'Pencarian maksimal 100 karakter').optional(),
 });
 
+export const SubjectProgressContextQuerySchema = z.object({
+  level: z.enum(EDUCATION_LEVEL_CODES).default('SMA'),
+  subjectId: UuidSchema.optional(),
+  search: z.string().trim().max(100, 'Pencarian maksimal 100 karakter').optional(),
+});
+
 // Query: GET /learning/topics?level=SMA&subjectId=...&status=...&search=...&page=1&limit=20
 export const ListTopicsQuerySchema = z.object({
   level: z.enum(EDUCATION_LEVEL_CODES).default('SMA'),
@@ -42,6 +48,10 @@ export const ListTopicsQuerySchema = z.object({
   search: z.string().trim().max(100, 'Pencarian maksimal 100 karakter').optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const TopicProgressContextQuerySchema = z.object({
+  topicIds: z.array(UuidSchema).max(100),
 });
 
 // Query: GET /learning/materials?topicId=...&status=...&page=1&limit=50
@@ -118,7 +128,9 @@ export const TestAnswerKeySchema = z
   });
 
 export type ListSubjectsQueryDto = z.infer<typeof ListSubjectsQuerySchema>;
+export type SubjectProgressContextQueryDto = z.infer<typeof SubjectProgressContextQuerySchema>;
 export type ListTopicsQueryDto = z.infer<typeof ListTopicsQuerySchema>;
+export type TopicProgressContextQueryDto = z.infer<typeof TopicProgressContextQuerySchema>;
 export type ListMaterialsQueryDto = z.infer<typeof ListMaterialsQuerySchema>;
 export type GetMaterialDetailParamsDto = z.infer<typeof GetMaterialDetailParamsSchema>;
 export type CreateSubjectDto = z.infer<typeof CreateSubjectSchema>;

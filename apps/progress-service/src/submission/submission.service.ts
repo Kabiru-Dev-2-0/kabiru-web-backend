@@ -18,6 +18,11 @@ export interface CreateGameSubmissionInput {
   answers?: Record<string, unknown>;
 }
 
+export interface ListCompletedTestIdsInput {
+  userId: string;
+  testIds: string[];
+}
+
 export function resolveMasteryFromNormalizedScore(score100: number): MasteryLevel {
   if (score100 >= 95) return MasteryLevel.EXPERT;
   if (score100 >= 85) return MasteryLevel.COMPETENT;
@@ -30,6 +35,21 @@ export function resolveMasteryFromNormalizedScore(score100: number): MasteryLeve
 @Injectable()
 export class SubmissionService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listCompletedTestIds({ userId, testIds }: ListCompletedTestIdsInput): Promise<string[]> {
+    if (testIds.length === 0) return [];
+
+    const rows = await this.prisma.progressTest.findMany({
+      where: {
+        userId,
+        testId: { in: testIds },
+        status: ProgressStatus.COMPLETED,
+      },
+      select: { testId: true },
+    });
+
+    return rows.map((row) => row.testId);
+  }
 
   async submitGameTest(dto: CreateGameSubmissionInput): Promise<GameSubmissionResultDto> {
     if (!dto.userId || !dto.testId) {

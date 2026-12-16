@@ -5,6 +5,7 @@ export const PROGRESS_PATTERNS = {
   EXPERIENCE_USER_LEVEL: 'progress.experience.userLevel',
   RANK_LIST: 'progress.rank.list',
   STREAK_GET: 'progress.streak.get',
+  COMPLETED_TEST_IDS: 'progress.test.completedIds',
   SUBMISSION_CREATE: 'progress.submission.create',
 } as const;
 

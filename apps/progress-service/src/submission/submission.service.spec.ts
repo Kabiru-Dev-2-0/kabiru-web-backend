@@ -5,6 +5,31 @@ import type { PrismaService } from '../prisma/prisma.service';
 import { SubmissionService } from './submission.service';
 
 describe('SubmissionService (v1.1.0)', () => {
+  it('mengambil hanya kuis berstatus COMPLETED milik siswa dari daftar test yang diminta', async () => {
+    let capturedWhere: unknown;
+    const prismaMock = {
+      progressTest: {
+        findMany: async (args: { where: unknown }) => {
+          capturedWhere = args.where;
+          return [{ testId: 'test-1' }];
+        },
+      },
+    } as unknown as PrismaService;
+
+    const service = new SubmissionService(prismaMock);
+    const result = await service.listCompletedTestIds({
+      userId: 'student-1',
+      testIds: ['test-1', 'test-2'],
+    });
+
+    assert.deepEqual(capturedWhere, {
+      userId: 'student-1',
+      testId: { in: ['test-1', 'test-2'] },
+      status: ProgressStatus.COMPLETED,
+    });
+    assert.deepEqual(result, ['test-1']);
+  });
+
   it('FR-35 & FR-33: menormalisasi skor bintang (12 dari 15 -> 80.00) dan mencairkan EXP pada kelulusan pertama', async () => {
     let createdExpTx: Record<string, unknown> | null = null;
     let savedSubmissionAnswer: Record<string, unknown> | null = null;

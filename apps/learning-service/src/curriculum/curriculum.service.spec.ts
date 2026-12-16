@@ -11,6 +11,149 @@ import type { PrismaService } from '../prisma/prisma.service';
 import { CurriculumService } from './curriculum.service';
 
 describe('CurriculumService', () => {
+  it('mengelompokkan semua topik, materi, dan tes terpublikasi untuk progres subject', async () => {
+    let capturedWhere: unknown;
+    let capturedSelect: unknown;
+
+    const prismaMock = {
+      topic: {
+        findMany: async (args: { where: unknown; select: unknown }) => {
+          capturedWhere = args.where;
+          capturedSelect = args.select;
+          return [
+            {
+              id: 'topic-1',
+              subjectId: 'subject-1',
+              materials: [
+                { id: 'material-1', tests: [{ id: 'test-1' }, { id: 'test-2' }] },
+                { id: 'material-2', tests: [] },
+              ],
+            },
+            { id: 'topic-2', subjectId: 'subject-1', materials: [] },
+          ];
+        },
+      },
+    } as unknown as PrismaService;
+
+    const service = new CurriculumService(prismaMock);
+    const result = await service.listSubjectProgressContext({
+      level: 'SMA',
+      subjectId: 'subject-1',
+      search: 'Mat',
+    });
+
+    assert.deepEqual(capturedWhere, {
+      status: ContentStatus.PUBLISHED,
+      visibility: VisibilityType.PUBLIC,
+      deletedAt: null,
+      subjectId: 'subject-1',
+      subject: {
+        educationLevel: { code: 'SMA' },
+        name: { contains: 'Mat', mode: 'insensitive' },
+      },
+    });
+    assert.deepEqual(capturedSelect, {
+      id: true,
+      subjectId: true,
+      materials: {
+        where: {
+          status: ContentStatus.PUBLISHED,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          tests: {
+            where: {
+              status: ContentStatus.PUBLISHED,
+              deletedAt: null,
+            },
+            select: { id: true },
+          },
+        },
+      },
+    });
+    assert.deepEqual(result, [
+      {
+        subjectId: 'subject-1',
+        topics: [
+          {
+            topicId: 'topic-1',
+            materials: [
+              { materialId: 'material-1', testIds: ['test-1', 'test-2'] },
+              { materialId: 'material-2', testIds: [] },
+            ],
+          },
+          { topicId: 'topic-2', materials: [] },
+        ],
+      },
+    ]);
+  });
+
+  it('mengelompokkan materi dan tes terpublikasi berdasarkan topik', async () => {
+    let capturedWhere: unknown;
+    let capturedSelect: unknown;
+
+    const prismaMock = {
+      topic: {
+        findMany: async (args: { where: unknown; select: unknown }) => {
+          capturedWhere = args.where;
+          capturedSelect = args.select;
+          return [
+            {
+              id: 'topic-1',
+              materials: [
+                { id: 'material-1', tests: [{ id: 'test-1' }, { id: 'test-2' }] },
+                { id: 'material-2', tests: [] },
+              ],
+            },
+            { id: 'topic-2', materials: [] },
+          ];
+        },
+      },
+    } as unknown as PrismaService;
+
+    const service = new CurriculumService(prismaMock);
+    const result = await service.listTopicProgressContext({
+      topicIds: ['topic-1', 'topic-2'],
+    });
+
+    assert.deepEqual(capturedWhere, {
+      id: { in: ['topic-1', 'topic-2'] },
+      deletedAt: null,
+      status: ContentStatus.PUBLISHED,
+      visibility: VisibilityType.PUBLIC,
+    });
+    assert.deepEqual(capturedSelect, {
+      id: true,
+      materials: {
+        where: {
+          status: ContentStatus.PUBLISHED,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          tests: {
+            where: {
+              status: ContentStatus.PUBLISHED,
+              deletedAt: null,
+            },
+            select: { id: true },
+          },
+        },
+      },
+    });
+    assert.deepEqual(result, [
+      {
+        topicId: 'topic-1',
+        materials: [
+          { materialId: 'material-1', testIds: ['test-1', 'test-2'] },
+          { materialId: 'material-2', testIds: [] },
+        ],
+      },
+      { topicId: 'topic-2', materials: [] },
+    ]);
+  });
+
   it('menerapkan filter jenjang SMA pada listSubjects', async () => {
     let capturedWhere: unknown;
 

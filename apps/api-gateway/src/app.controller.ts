@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Delete,
   Get,
@@ -37,8 +38,15 @@ import {
   type LeaderboardResultDto,
   type ChallengeCatalogItemDto,
   type StudentProfileDto,
+  type MaterialListItemDto,
+  type SubjectItemDto,
+  type SubjectProgressContextDto,
+  type TopicItemDto,
+  type TopicProgressContextDto,
 } from '@kabiru/contracts';
 import { mapStudentProfile } from './student-profile.mapper';
+import { attachSubjectProgress } from './subject-progress.mapper';
+import { attachMaterialProgress, attachTopicProgress } from './topic-progress.mapper';
 
 type GatewayHeaders = Record<string, string | undefined>;
 type JsonBody = Record<string, unknown>;
@@ -91,6 +99,16 @@ const ROLE_ALIASES: Readonly<Record<string, UserRole>> = {
 
 interface PaginatedPayload {
   items: unknown[];
+  pagination: PaginationMeta;
+}
+
+interface PaginatedTopicPayload {
+  items: TopicItemDto[];
+  pagination: PaginationMeta;
+}
+
+interface PaginatedMaterialPayload {
+  items: MaterialListItemDto[];
   pagination: PaginationMeta;
 }
 
@@ -935,8 +953,57 @@ export class AppController {
   }
 
   @Get('learning/subjects')
-  subjects(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.SUBJECT_LIST, query);
+  async subjects(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const meta = this.buildMeta(headers, actor);
+    const [subjects, contexts] = await Promise.all([
+      sendTo<SubjectItemDto[]>(
+        this.learningClient,
+        LEARNING_PATTERNS.SUBJECT_LIST,
+        query,
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      ),
+      actor?.role === 'student'
+        ? sendTo<SubjectProgressContextDto[]>(
+            this.learningClient,
+            LEARNING_PATTERNS.INTERNAL_SUBJECT_PROGRESS_CONTEXT,
+            query,
+            meta,
+            RPC_TIMEOUTS.learningRead,
+          )
+        : Promise.resolve([]),
+    ]);
+
+    if (actor?.role !== 'student') {
+      return formatSuccessResponse(requestId, subjects);
+    }
+
+    const testIds = [
+      ...new Set(
+        contexts.flatMap(({ topics }) =>
+          topics.flatMap((topic) =>
+            topic.materials.flatMap(({ testIds: ids }) => ids),
+          ),
+        ),
+      ),
+    ];
+    const completedTestIds =
+      testIds.length === 0
+        ? []
+        : await sendTo<string[]>(
+            this.progressClient,
+            PROGRESS_PATTERNS.COMPLETED_TEST_IDS,
+            { userId: actor.userId, testIds },
+            meta,
+            RPC_TIMEOUTS.progressRead,
+          );
+
+    return formatSuccessResponse(
+      requestId,
+      attachSubjectProgress(subjects, contexts, completedTestIds),
+    );
   }
 
   /**
@@ -949,13 +1016,108 @@ export class AppController {
   }
 
   @Get('learning/topics')
-  topics(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.TOPIC_LIST, query);
+  async topics(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const meta = this.buildMeta(headers, actor);
+    const topics = await sendTo<PaginatedTopicPayload>(
+      this.learningClient,
+      LEARNING_PATTERNS.TOPIC_LIST,
+      query,
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    if (actor?.role !== 'student' || topics.items.length === 0) {
+      return formatSuccessResponse(requestId, topics);
+    }
+
+    const contexts = await sendTo<SubjectProgressContextDto[]>(
+      this.learningClient,
+      LEARNING_PATTERNS.INTERNAL_SUBJECT_PROGRESS_CONTEXT,
+      {
+        level: query.level,
+        ...(query.subjectId ? { subjectId: query.subjectId } : {}),
+      },
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+    const testIds = [
+      ...new Set(
+        contexts.flatMap(({ topics: subjectTopics }) =>
+          subjectTopics.flatMap((topic) =>
+            topic.materials.flatMap(({ testIds: ids }) => ids),
+          ),
+        ),
+      ),
+    ];
+    const completedTestIds =
+      testIds.length === 0
+        ? []
+        : await sendTo<string[]>(
+            this.progressClient,
+            PROGRESS_PATTERNS.COMPLETED_TEST_IDS,
+            { userId: actor.userId, testIds },
+            meta,
+            RPC_TIMEOUTS.progressRead,
+          );
+
+    return formatSuccessResponse(requestId, {
+      ...topics,
+      items: attachTopicProgress(topics.items, contexts, completedTestIds),
+    });
   }
 
   @Get('learning/materials')
-  materials(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.MATERIAL_LIST, query);
+  async materials(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const meta = this.buildMeta(headers, actor);
+    const materials = await sendTo<PaginatedMaterialPayload>(
+      this.learningClient,
+      LEARNING_PATTERNS.MATERIAL_LIST,
+      query,
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    if (actor?.role !== 'student') {
+      return formatSuccessResponse(requestId, materials);
+    }
+
+    if (!query.topicId) {
+      throw new BadRequestException('topicId wajib diisi');
+    }
+
+    const contexts = await sendTo<TopicProgressContextDto[]>(
+      this.learningClient,
+      LEARNING_PATTERNS.INTERNAL_TOPIC_PROGRESS_CONTEXT,
+      { topicIds: [query.topicId] },
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+    const testIds = [
+      ...new Set(
+        contexts.flatMap(({ materials: topicMaterials }) =>
+          topicMaterials.flatMap(({ testIds: ids }) => ids),
+        ),
+      ),
+    ];
+    const completedTestIds =
+      testIds.length === 0
+        ? []
+        : await sendTo<string[]>(
+            this.progressClient,
+            PROGRESS_PATTERNS.COMPLETED_TEST_IDS,
+            { userId: actor.userId, testIds },
+            meta,
+            RPC_TIMEOUTS.progressRead,
+          );
+
+    return formatSuccessResponse(requestId, {
+      ...materials,
+      items: attachMaterialProgress(materials.items, contexts, completedTestIds),
+    });
   }
 
   // Route statis '/authoring' dideklarasikan sebelum ':materialId' agar urutan matching eksplisit.
