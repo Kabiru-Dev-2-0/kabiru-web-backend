@@ -44,13 +44,29 @@ export const ListTopicsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-// Query: GET /learning/materials?topicId=...&status=...&page=1&limit=50
-export const ListMaterialsQuerySchema = z.object({
-  topicId: UuidSchema,
-  status: ContentStatusSchema.optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
+// Query: GET /learning/materials?topicId=...&hasPractice=true&mode=practice&status=...&page=1&limit=50
+export const ListMaterialsQuerySchema = z
+  .object({
+    topicId: UuidSchema.optional(),
+    subjectId: UuidSchema.optional(),
+    level: z.enum(EDUCATION_LEVEL_CODES).optional(),
+    hasPractice: z
+      .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+      .transform((v) => v === true || v === 'true' || v === '1')
+      .optional(),
+    mode: z.enum(['all', 'practice', 'quiz']).optional(),
+    status: ContentStatusSchema.optional(),
+    search: z.string().trim().max(100, 'Pencarian maksimal 100 karakter').optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+  })
+  .refine(
+    (q) => Boolean(q.topicId || q.hasPractice || q.mode === 'practice' || q.mode === 'quiz'),
+    {
+      path: ['topicId'],
+      message: 'topicId wajib diisi kecuali saat memfilter mode=practice / hasPractice=true',
+    },
+  );
 
 // Params: GET /learning/materials/:materialId
 export const GetMaterialDetailParamsSchema = z.object({
