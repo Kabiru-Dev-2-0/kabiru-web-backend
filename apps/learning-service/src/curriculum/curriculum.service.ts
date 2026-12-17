@@ -13,6 +13,8 @@ import {
   EDUCATION_LEVEL_CODES,
   createServiceError,
   type ActorContext,
+  type CurriculumProgressMapRequestDto,
+  type CurriculumProgressMapResponseDto,
   type BadgeCatalogItemDto,
   type BloomLevelDto,
   type ChallengeCatalogItemDto,
@@ -191,28 +193,30 @@ export class CurriculumService {
   ): Promise<PaginatedResult<MaterialListItemDto>> {
     const isAuthor = canAccessUnpublishedContent(actor);
 
-    const parentTopic = await this.prisma.topic.findFirst({
-      where: {
-        id: query.topicId,
-        deletedAt: null,
-        ...(!isAuthor
-          ? {
-              status: ContentStatus.PUBLISHED,
-              visibility: VisibilityType.PUBLIC,
-            }
-          : {}),
-      },
-      select: { id: true },
-    });
+    if (query.topicId) {
+      const parentTopic = await this.prisma.topic.findFirst({
+        where: {
+          id: query.topicId,
+          deletedAt: null,
+          ...(!isAuthor
+            ? {
+                status: ContentStatus.PUBLISHED,
+                visibility: VisibilityType.PUBLIC,
+              }
+            : {}),
+        },
+        select: { id: true },
+      });
 
-    if (!parentTopic) {
-      throw new RpcException(
-        createServiceError({
-          code: 'NOT_FOUND',
-          httpStatus: 404,
-          message: 'Topik tidak ditemukan atau belum dipublikasikan',
-        }),
-      );
+      if (!parentTopic) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: 'Topik tidak ditemukan atau belum dipublikasikan',
+          }),
+        );
+      }
     }
 
     const statusFilter: ContentStatus | undefined = isAuthor
@@ -221,10 +225,62 @@ export class CurriculumService {
         : undefined
       : ContentStatus.PUBLISHED;
 
+    const filterPracticeOnly = Boolean(query.hasPractice || query.mode === 'practice');
+    const filterQuizOnly = query.mode === 'quiz';
+
     const where: Prisma.MaterialWhereInput = {
-      topicId: query.topicId,
+      ...(query.topicId ? { topicId: query.topicId } : {}),
       deletedAt: null,
       ...(statusFilter ? { status: statusFilter } : {}),
+      ...(!query.topicId
+        ? {
+            topic: {
+              deletedAt: null,
+              ...(!isAuthor
+                ? {
+                    status: ContentStatus.PUBLISHED,
+                    visibility: VisibilityType.PUBLIC,
+                  }
+                : {}),
+              ...(query.subjectId ? { subjectId: query.subjectId } : {}),
+              ...(query.level
+                ? { subject: { educationLevel: { code: query.level } } }
+                : {}),
+            },
+          }
+        : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { title: { contains: query.search, mode: 'insensitive' } },
+              { description: { contains: query.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+      ...(filterPracticeOnly
+        ? {
+            tests: {
+              some: {
+                deletedAt: null,
+                ...(!isAuthor ? { status: ContentStatus.PUBLISHED } : {}),
+                OR: [
+                  { questionType: { in: ['case_study', 'code_debugger', 'fill_blank'] } },
+                  { testCases: { some: {} } },
+                  { hints: { some: {} } },
+                ],
+              },
+            },
+          }
+        : filterQuizOnly
+          ? {
+              tests: {
+                some: {
+                  deletedAt: null,
+                  ...(!isAuthor ? { status: ContentStatus.PUBLISHED } : {}),
+                },
+              },
+            }
+          : {}),
     };
 
     const skip = (query.page - 1) * query.limit;
@@ -1329,6 +1385,80 @@ export class CurriculumService {
         weight: tc.weight,
         isHidden: tc.isHidden,
       })),
+    };
+  }
+
+  /**
+   * Internal Service-to-Service: mengembalikan struktur ringan pemetaan ID
+   * (Topic -> Material -> Test IDs) untuk kalkulasi progress siswa di API Gateway.
+   */
+  async getCurriculumProgressMapInternal(
+    params: CurriculumProgressMapRequestDto,
+  ): Promise<CurriculumProgressMapResponseDto> {
+    const subjectIds = params.subjectIds?.filter(Boolean) ?? [];
+    const topicIds = params.topicIds?.filter(Boolean) ?? [];
+    const materialIds = params.materialIds?.filter(Boolean) ?? [];
+
+    if (subjectIds.length === 0 && topicIds.length === 0 && materialIds.length === 0) {
+      return { topics: [], allTestIds: [] };
+    }
+
+    const topicWhere: Prisma.TopicWhereInput = {
+      deletedAt: null,
+      status: ContentStatus.PUBLISHED,
+      visibility: VisibilityType.PUBLIC,
+      ...(subjectIds.length > 0 ? { subjectId: { in: subjectIds } } : {}),
+      ...(topicIds.length > 0 ? { id: { in: topicIds } } : {}),
+      ...(materialIds.length > 0
+        ? { materials: { some: { id: { in: materialIds }, deletedAt: null } } }
+        : {}),
+    };
+
+    const topics = await this.prisma.topic.findMany({
+      where: topicWhere,
+      select: {
+        id: true,
+        subjectId: true,
+        materials: {
+          where: {
+            deletedAt: null,
+            status: ContentStatus.PUBLISHED,
+          },
+          select: {
+            id: true,
+            topicId: true,
+            tests: {
+              where: {
+                deletedAt: null,
+                status: ContentStatus.PUBLISHED,
+              },
+              select: { id: true },
+            },
+          },
+        },
+      },
+    });
+
+    const allTestIdSet = new Set<string>();
+    const mappedTopics = topics.map((t) => ({
+      id: t.id,
+      subjectId: t.subjectId,
+      materials: t.materials.map((m) => {
+        const testIds = m.tests.map((test) => {
+          allTestIdSet.add(test.id);
+          return test.id;
+        });
+        return {
+          id: m.id,
+          topicId: m.topicId,
+          testIds,
+        };
+      }),
+    }));
+
+    return {
+      topics: mappedTopics,
+      allTestIds: Array.from(allTestIdSet),
     };
   }
 

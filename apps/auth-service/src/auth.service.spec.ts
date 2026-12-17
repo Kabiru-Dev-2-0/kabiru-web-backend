@@ -174,6 +174,73 @@ describe('AuthService', () => {
     assert.ok(storedTokenHash && storedTokenHash.length === 64);
   });
 
+  it('mencabut seluruh token saat role pengguna diperbarui', async () => {
+    let revokedUserId: string | undefined;
+    const prisma = {
+      appUser: {
+        findFirst: async () => ({
+          id: 'user-1',
+          deletedAt: null,
+        }),
+        update: async () => ({
+          id: 'user-1',
+          email: 'siswa@kabiru.id',
+          fullName: 'Siswa',
+          role: PrismaUserRole.STUDENT,
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        }),
+      },
+      $transaction: async (
+        operation: (tx: {
+          appUser: {
+            update: (args: {
+              where: { id: string };
+              data: { role: PrismaUserRole };
+            }) => Promise<{
+              id: string;
+              email: string;
+              fullName: string;
+              role: PrismaUserRole;
+              updatedAt: Date;
+            }>;
+          };
+        }) => Promise<unknown>,
+      ) =>
+        operation({
+          appUser: {
+            update: async () => ({
+              id: 'user-1',
+              email: 'siswa@kabiru.id',
+              fullName: 'Siswa',
+              role: PrismaUserRole.STUDENT,
+              updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            }),
+          },
+        }),
+    } as unknown as PrismaService;
+    const tokenService = {
+      revokeAllUserTokens: async (userId: string) => {
+        revokedUserId = userId;
+      },
+    } as unknown as TokenService;
+    const service = new AuthService(
+      prisma,
+      tokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    const result = await service.updateRole({
+      userId: 'user-1',
+      role: 'student',
+    });
+
+    assert.equal(result.role, 'student');
+    assert.equal(revokedUserId, 'user-1');
+  });
+
   it('rejects expired or already-used activation tokens', async () => {
     const prisma = {
       activationToken: {
@@ -295,5 +362,88 @@ describe('AuthService', () => {
     });
     assert.equal(tokens.accessToken, 'acc-1');
     assert.equal(tokens.refreshToken, 'ref-1');
+  });
+
+  it('onboard updates only allowlisted profile fields and strips mass-assignment attempts', async () => {
+    let capturedUpdateData: Record<string, unknown> | undefined;
+    const now = new Date('2026-12-17T08:00:00.000Z');
+
+    const prisma = {
+      appUser: {
+        findUnique: async ({ where }: { where: { id?: string; username?: string } }) => {
+          if (where.id === 'student-1') {
+            return {
+              id: 'student-1',
+              username: 'siswa.lama',
+              isActive: true,
+              deletedAt: null,
+            };
+          }
+          return null;
+        },
+        update: async ({ data }: { data: Record<string, unknown> }) => {
+          capturedUpdateData = data;
+          return {
+            id: 'student-1',
+            fullName: String(data.fullName ?? 'Siswa Baru'),
+            username: String(data.username ?? 'siswa.lama'),
+            avatarUrl: null,
+            schoolName: (data.schoolName as string | null) ?? null,
+            educationLevel: (data.educationLevel as string | null) ?? null,
+            updatedAt: now,
+          };
+        },
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(
+      prisma,
+      {} as TokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    // Simulasi serangan mass assignment (mencoba menyisipkan role, mfaEnabled, emailVerified)
+    const maliciousPayload = {
+      userId: 'student-1',
+      fullName: '  Budi Santoso  ',
+      schoolName: 'SMA Negeri 1 Kabiru',
+      educationLevel: 'SMA',
+      role: 'ADMIN',
+      mfaEnabled: false,
+      emailVerified: true,
+      isActive: false,
+    } as unknown as Parameters<AuthService['onboard']>[0];
+
+    const res = await service.onboard(maliciousPayload);
+
+    assert.deepEqual(capturedUpdateData, {
+      fullName: 'Budi Santoso',
+      schoolName: 'SMA Negeri 1 Kabiru',
+      educationLevel: 'SMA',
+    });
+    assert.equal('role' in (capturedUpdateData ?? {}), false);
+    assert.equal('mfaEnabled' in (capturedUpdateData ?? {}), false);
+    assert.equal('emailVerified' in (capturedUpdateData ?? {}), false);
+    assert.equal(res.userId, 'student-1');
+    assert.equal(res.schoolName, 'SMA Negeri 1 Kabiru');
+    assert.equal(res.educationLevel, 'SMA');
+    assert.equal(res.updatedAt, now.toISOString());
+
+    // Validasi userId kosong & educationLevel tidak valid
+    await assert.rejects(
+      () => service.onboard({ schoolName: 'SMAN 1' }),
+      (err: unknown) => JSON.stringify(err).includes('VALIDATION_ERROR'),
+    );
+    await assert.rejects(
+      () =>
+        service.onboard({
+          userId: 'student-1',
+          educationLevel: 'KULIAH' as unknown as 'SMA',
+        }),
+      (err: unknown) => JSON.stringify(err).includes('VALIDATION_ERROR'),
+    );
   });
 });

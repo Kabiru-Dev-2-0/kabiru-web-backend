@@ -6,6 +6,7 @@ export const PROGRESS_PATTERNS = {
   RANK_LIST: 'progress.rank.list',
   STREAK_GET: 'progress.streak.get',
   SUBMISSION_CREATE: 'progress.submission.create',
+  TEST_COMPLETED_IDS: 'progress.test.completedIds',
 } as const;
 
 export type ProgressPattern =

@@ -10,7 +10,7 @@ import type {
 
 interface LeaderboardSqlRow {
   user_id: string | null;
-  weekly_exp: bigint | null;
+  total_exp: bigint | null;
   position: bigint | null;
   total_items: bigint;
 }
@@ -19,89 +19,48 @@ interface LeaderboardPositionSqlRow {
   position: bigint;
 }
 
-export function getCurrentUtcWeekRange(now = new Date()) {
-  const start = new Date(
-    Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate(),
-    ),
-  );
-
-  // JavaScript: Sunday = 0, Monday = 1.
-  const daysSinceMonday = (start.getUTCDay() + 6) % 7;
-
-  start.setUTCDate(start.getUTCDate() - daysSinceMonday);
-
-  const end = new Date(start);
-  end.setUTCDate(end.getUTCDate() + 7);
-
-  return {
-    startAt: start,
-    endAt: end,
-  };
-}
-
 @Injectable()
 export class LeaderboardService {
   constructor(
     private readonly prisma: PrismaService,
   ) {}
 
-  async getWeeklyLeaderboard(
+  async getLeaderboard(
     query: LeaderboardQueryDto,
   ): Promise<LeaderboardResultDto> {
     const { page, limit } = query;
 
     const offset = (page - 1) * limit;
 
-    const { startAt, endAt } = getCurrentUtcWeekRange();
-
     const rows = await this.prisma.$queryRaw<
       LeaderboardSqlRow[]
     >(Prisma.sql`
-      WITH weekly_exp AS (
+      WITH ranked AS (
         SELECT
           user_id,
-          SUM(amount)::BIGINT AS weekly_exp
-
-        FROM exp_transaction
-
-        WHERE
-          created_at >= ${startAt}
-          AND created_at < ${endAt}
-
-        GROUP BY user_id
-        HAVING SUM(amount) > 0
+          total_exp,
+          RANK() OVER (
+            ORDER BY total_exp DESC
+          ) AS position
+        FROM user_stat
+        WHERE total_exp > 0
       ),
 
       totals AS (
         SELECT COUNT(*)::BIGINT AS total_items
-        FROM weekly_exp
-      ),
-
-      ranked AS (
-        SELECT
-          user_id,
-          weekly_exp,
-
-          RANK() OVER (
-            ORDER BY weekly_exp DESC
-          ) AS position
-
-        FROM weekly_exp
+        FROM ranked
       ),
 
       page_rows AS (
         SELECT
           user_id,
-          weekly_exp,
+          total_exp,
           position
 
         FROM ranked
 
         ORDER BY
-          weekly_exp DESC,
+          total_exp DESC,
           user_id ASC
 
         LIMIT ${limit}
@@ -110,7 +69,7 @@ export class LeaderboardService {
 
       SELECT
         page_rows.user_id,
-        page_rows.weekly_exp,
+        page_rows.total_exp,
         page_rows.position,
         totals.total_items
 
@@ -136,7 +95,7 @@ export class LeaderboardService {
 
         position: Number(row.position),
 
-        weeklyExp: String(row.weekly_exp ?? 0n),
+        totalExp: String(row.total_exp ?? 0n),
       }));
 
     return {
@@ -151,20 +110,16 @@ export class LeaderboardService {
     };
   }
 
-  async getWeeklyUserPosition(userId: string): Promise<number | null> {
-    const { startAt, endAt } = getCurrentUtcWeekRange();
+  async getUserPosition(userId: string): Promise<number | null> {
     const rows = await this.prisma.$queryRaw<LeaderboardPositionSqlRow[]>(
       Prisma.sql`
         SELECT position
         FROM (
           SELECT
             user_id,
-            RANK() OVER (ORDER BY SUM(amount) DESC) AS position
-          FROM exp_transaction
-          WHERE created_at >= ${startAt}
-            AND created_at < ${endAt}
-          GROUP BY user_id
-          HAVING SUM(amount) > 0
+            RANK() OVER (ORDER BY total_exp DESC) AS position
+          FROM user_stat
+          WHERE total_exp > 0
         ) ranked
         WHERE user_id = CAST(${userId} AS UUID)
         LIMIT 1;

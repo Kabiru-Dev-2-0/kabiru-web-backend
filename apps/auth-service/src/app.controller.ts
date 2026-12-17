@@ -20,9 +20,10 @@ import {
   type RegisterRequest,
   type UpdateUserRoleRequest,
   type VerifyTokenRequest,
-  type OnboardRequest
-} from "@kabiru/contracts";
-import { AuthService } from "./auth.service";
+  type OnboardRequest,
+} from '@kabiru/contracts';
+import { AuthService } from './auth.service';
+import { requireAdmin } from './common/rpc-rbac.util';
 
 function unwrapPayload<T>(payload: unknown): Partial<T> {
   if (typeof payload === "object" && payload !== null && "data" in payload) {
@@ -31,9 +32,8 @@ function unwrapPayload<T>(payload: unknown): Partial<T> {
       typeof inner === "object" && inner !== null ? inner : {}
     ) as Partial<T>;
   }
-  return (
-    typeof payload === "object" && payload !== null ? payload : {}
-  ) as Partial<T>;
+
+  return (typeof payload === 'object' && payload !== null ? payload : {}) as Partial<T>;
 }
 
 @Controller()
@@ -85,6 +85,7 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.UPDATE_ROLE)
   updateRole(@Payload() rawPayload: unknown) {
+    requireAdmin(rawPayload);
     return this.authService.updateRole(
       unwrapPayload<UpdateUserRoleRequest>(rawPayload),
     );
@@ -92,6 +93,7 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.LIST_USERS)
   listUsers(@Payload() rawPayload: unknown) {
+    requireAdmin(rawPayload);
     return this.authService.listUsers(
       unwrapPayload<ListUsersQueryDto>(rawPayload),
     );
@@ -99,6 +101,7 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.ADMIN_CREATE_USER)
   adminCreateUser(@Payload() rawPayload: unknown) {
+    requireAdmin(rawPayload);
     return this.authService.adminCreateUser(
       unwrapPayload<AdminCreateUserRequest>(rawPayload),
     );
@@ -113,6 +116,7 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.ADMIN_RESEND_ACTIVATION)
   adminResendActivation(@Payload() rawPayload: unknown) {
+    requireAdmin(rawPayload);
     return this.authService.adminResendActivation(
       unwrapPayload<AdminResendActivationRequest>(rawPayload),
     );
@@ -148,6 +152,7 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.ADMIN_RESET_MFA)
   adminResetMfa(@Payload() rawPayload: unknown) {
+    requireAdmin(rawPayload);
     return this.authService.adminResetMfa(
       unwrapPayload<AdminResetMfaRequest>(rawPayload),
     );
@@ -155,6 +160,16 @@ export class AppController {
 
   @MessagePattern(AUTH_PATTERNS.ONBOARD)
   onboard(@Payload() rawPayload: unknown) {
-    return this.authService.onboard(unwrapPayload<OnboardRequest>(rawPayload));
+    const data = unwrapPayload<OnboardRequest>(rawPayload);
+    const actorUserId =
+      typeof rawPayload === 'object' &&
+      rawPayload !== null &&
+      'meta' in rawPayload
+        ? (rawPayload as InternalRequest<OnboardRequest>).meta?.actor?.userId
+        : undefined;
+    return this.authService.onboard({
+      ...data,
+      userId: actorUserId ?? data.userId,
+    });
   }
 }

@@ -14,4 +14,19 @@ export class SubmissionController {
     const data = payload?.data ?? payload;
     return this.submissionService.submitGameTest(data);
   }
+
+  @MessagePattern(PROGRESS_PATTERNS.TEST_COMPLETED_IDS)
+  getCompletedTestIds(
+    @Payload()
+    payload: { data?: { userId: string; testIds?: string[] } } & {
+      userId?: string;
+      testIds?: string[];
+    },
+  ) {
+    const data = payload?.data ?? payload;
+    return this.submissionService.getCompletedTestIds({
+      userId: data?.userId ?? '',
+      testIds: data?.testIds,
+    });
+  }
 }

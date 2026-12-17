@@ -33,6 +33,11 @@ export interface EducationLevelItemDto {
   name: string;
 }
 
+export interface ProgressSummaryDto {
+  finished: number;
+  total: number;
+}
+
 // 2. GET /learning/subjects?level=SMA (Page Eksplorasi)
 export interface SubjectItemDto {
   id: string;
@@ -40,6 +45,7 @@ export interface SubjectItemDto {
   educationLevelCode: EducationLevelCode;
   name: string;
   publishedTopicCount: number;
+  progress?: ProgressSummaryDto;
 }
 
 // 3. GET /learning/topics?level=SMA&subjectId=... (Page Detail Eksplorasi & Page Belajar)
@@ -53,9 +59,10 @@ export interface TopicItemDto {
   coverAsset: AssetSummaryDto | null;
   status: ContentStatusDto;
   publishedMaterialCount: number;
+  progress?: ProgressSummaryDto;
 }
 
-// 4. GET /learning/materials?topicId=... (Page Belajar / Jalur Duolingo)
+// 4. GET /learning/materials?topicId=... (Page Belajar / Jalur Duolingo & Menu Practice)
 export interface MaterialListItemDto {
   id: string;
   topicId: string;
@@ -68,6 +75,53 @@ export interface MaterialListItemDto {
   status: ContentStatusDto;
   publishedTestCount: number;
   updatedAt: string;
+  progress?: ProgressSummaryDto;
+}
+
+export interface CurriculumProgressMapRequestDto {
+  subjectIds?: string[];
+  topicIds?: string[];
+  materialIds?: string[];
+}
+
+export interface CurriculumProgressMapMaterialNode {
+  id: string;
+  topicId: string;
+  testIds: string[];
+}
+
+export interface CurriculumProgressMapTopicNode {
+  id: string;
+  subjectId: string;
+  materials: CurriculumProgressMapMaterialNode[];
+}
+
+export interface CurriculumProgressMapResponseDto {
+  topics: CurriculumProgressMapTopicNode[];
+  allTestIds: string[];
+}
+
+export interface ChallengeStudentProgressDto {
+  currentValue: number;
+  bestValue: number;
+  targetValue: number;
+  percentage: number;
+  isCompleted: boolean;
+  periodStart: string | null;
+  updatedAt: string | null;
+}
+
+export interface SubmitQuizRequestDto {
+  /** Jawaban siswa (untuk server-side grading MCQ/fill_blank/true_false/multi_select/sorting). */
+  answer?: unknown;
+  answers?: Record<string, unknown>;
+  /** Opsional untuk quiz berbasis Game Module (skor ternormalisasi). */
+  score?: number;
+  rawScore?: number;
+  rawMax?: number;
+  unit?: string;
+  hintsUsed?: number;
+  durationSeconds?: number;
 }
 
 export interface PublicTestCaseDto {
