@@ -40,6 +40,8 @@ import {
   type UserRole,
   type LeaderboardEntryDto,
   type LeaderboardResultDto,
+  type ChallengeCatalogItemDto,
+  type StudentProfileDto,
 } from '@kabiru/contracts';
 import {
   computeCurriculumProgress,
@@ -47,6 +49,8 @@ import {
   mergeChallengesWithProgress,
   type ProgressChallengeRecordLike,
 } from './learning-progress.util';
+import { mapStudentProfile } from './student-profile.mapper';
+import { requireRoles } from './rbac.util';
 
 type GatewayHeaders = Record<string, string | undefined>;
 type JsonBody = Record<string, unknown>;
@@ -59,6 +63,7 @@ const AI_PATTERNS = {
   GENERATE: 'ai.generate',
   SUBMIT: 'ai.submit',
   HINT_GENERATE: 'ai.hint.generate',
+  CHAT_GENERATE: 'ai.chat.generate',
 } as const;
 
 const RPC_TIMEOUTS = {
@@ -109,31 +114,6 @@ interface ForwardOptions {
   actor?: ActorContext | null;
   /** Role yang diizinkan untuk memanggil endpoint ini. Jika actor.role tidak ada di allowedRoles, return 403 Forbidden. */
   allowedRoles?: readonly UserRole[];
-}
-
-function requireRoles(actor: ActorContext | null, allowedRoles: readonly UserRole[], requestId: string): ActorContext {
-  if (!actor) {
-    throw new UnauthorizedException({
-      error: {
-        code: 'UNAUTHENTICATED',
-        message: 'Autentikasi diperlukan untuk mengakses resource ini.',
-      },
-      meta: { requestId },
-    });
-  }
-  if (!allowedRoles.includes(actor.role)) {
-    throw new HttpException(
-      {
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Role tidak diizinkan melakukan operasi ini.',
-        },
-        meta: { requestId },
-      },
-      HttpStatus.FORBIDDEN,
-    );
-  }
-  return actor;
 }
 
 function normalizeRequestId(input?: string) {
@@ -592,6 +572,110 @@ export class AppController {
       { userId: actor?.userId },
       { timeoutMs: RPC_TIMEOUTS.user, actor },
     );
+  }
+
+  @Get('students/me/profile')
+  async getStudentProfile(@Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const student = requireRoles(
+      await this.resolveActor(headers, false),
+      ['student'],
+      requestId,
+    );
+    const meta = this.buildMeta(headers, student);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const [
+      profile,
+      ranks,
+      position,
+      challenges,
+      challengeProgress,
+      streak,
+      exp,
+    ] = await Promise.all([
+      sendTo<{
+        fullName: string;
+        avatarUrl?: string | null;
+      }>(
+        this.userClient,
+        USER_PATTERNS.PROFILE_GET,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.user,
+      ),
+      sendTo<Array<{
+        menu: string;
+        averagePoint: number | string;
+        rankTier: { name: string };
+      }>>(
+        this.progressClient,
+        PROGRESS_PATTERNS.RANK_LIST,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<number | null>(
+        this.progressClient,
+        PROGRESS_PATTERNS.LEADERBOARD_USER_POSITION,
+        {},
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<ChallengeCatalogItemDto[]>(
+        this.learningClient,
+        LEARNING_PATTERNS.CHALLENGE_LIST,
+        {
+          level: student.educationLevelCode ?? 'SMA',
+          onlyActive: true,
+        },
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      ),
+      sendTo<Array<{
+        challengeId: string;
+        periodStart: string | Date;
+        currentValue: number;
+      }>>(
+        this.progressClient,
+        PROGRESS_PATTERNS.CHALLENGE_LIST,
+      { userId: student.userId, periodStart: today },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<{ currentStreak: number }>(
+        this.progressClient,
+        PROGRESS_PATTERNS.STREAK_GET,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<{
+        totalExp: number | string;
+        currentLevel: { name: string } | null;
+        nextLevel: { name: string } | null;
+        expToNextLevel: number;
+      }>(
+        this.progressClient,
+        PROGRESS_PATTERNS.EXPERIENCE_USER_LEVEL,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+    ]);
+
+    const data: StudentProfileDto = mapStudentProfile({
+      profile,
+      ranks,
+      position,
+      challenges,
+      challengeProgress,
+      streak,
+      exp,
+      today,
+    });
+
+    return formatSuccessResponse(requestId, data);
   }
 
   @Patch('users/me/profile')
@@ -1410,7 +1494,7 @@ export class AppController {
       userId: body.userId ?? actor?.userId,
     };
 
-    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType)) {
+    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType || !body.payload)) {
       try {
         const ctx = await sendTo<{
           questionType: string;
@@ -1440,6 +1524,54 @@ export class AppController {
       enrichedPayload,
       this.buildMeta(headers, actor),
       RPC_TIMEOUTS.aiHint,
+    );
+
+    return formatSuccessResponse(requestId, result);
+  }
+
+  /**
+   * POST /v1/ai/chat (Integrasi Chatbot RAG -> Learning Service -> AI Chat Service)
+   * Otomatis melengkapi konteks soal dari learning-service jika Frontend mengirimkan testId
+   * tanpa quizContext, lalu meneruskannya ke ai-service ('ai.chat.generate').
+   */
+  @Post('ai/chat')
+  async aiGenerateChat(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+
+    let enrichedPayload: Record<string, unknown> = {
+      ...body,
+      userId: body.userId ?? actor?.userId,
+    };
+
+    if (typeof body.testId === 'string' && !body.quizContext) {
+      try {
+        const ctx = await sendTo<{
+          questionType: string;
+          prompt: string;
+          payload: Record<string, unknown> | null;
+        }>(
+          this.learningClient,
+          LEARNING_PATTERNS.INTERNAL_TEST_GET_HINT_CTX,
+          { testId: body.testId },
+          this.buildMeta(headers, actor),
+          RPC_TIMEOUTS.learningRead,
+        );
+        enrichedPayload = {
+          ...enrichedPayload,
+          quizContext: `Jenis: ${ctx.questionType}\nPertanyaan: ${ctx.prompt}\nPayload: ${JSON.stringify(ctx.payload ?? {})}`,
+        };
+      } catch {
+        // Jika testId tidak ditemukan di DB, tetap teruskan body apa adanya ke ai-service
+      }
+    }
+
+    const result = await sendTo<unknown>(
+      this.aiClient,
+      AI_PATTERNS.CHAT_GENERATE,
+      enrichedPayload,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.aiAgent,
     );
 
     return formatSuccessResponse(requestId, result);
@@ -1508,10 +1640,10 @@ export class AppController {
     return formatSuccessResponse(requestId, submissionResult);
   }
 
-    /**
+  /**
    * GET /v1/progress/leaderboard
    *
-   * Mengambil leaderboard mingguan dari progress-service.
+   * Mengambil leaderboard berdasarkan total EXP dari progress-service.
    * Profil pengguna dilengkapi melalui user-service.
    */
   @Get('progress/leaderboard')

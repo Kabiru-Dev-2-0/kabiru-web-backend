@@ -30,6 +30,8 @@ model AppUser {
   passwordHash       String?   @map("password_hash") @db.Text
   fullName           String    @map("full_name") @db.VarChar(150)
   avatarUrl          String?   @map("avatar_url") @db.Text
+  schoolName         String?   @map("school_name") @db.Text
+  educationLevel     String?   @map("education_level") @db.Text
   emailVerified      Boolean   @default(false) @map("email_verified")
   role               UserRole  @default(STUDENT)
   isActive           Boolean   @default(true) @map("is_active")

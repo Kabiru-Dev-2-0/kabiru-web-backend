@@ -8,7 +8,7 @@ export interface LeaderboardQueryDto {
 export interface LeaderboardEntryDto {
   userId: string;
   position: number;
-  weeklyExp: string;
+  totalExp: string;
   fullName?: string | null;
   avatarUrl?: string | null;
 }

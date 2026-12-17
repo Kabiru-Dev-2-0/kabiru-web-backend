@@ -155,6 +155,8 @@ export class AuthService {
             username,
             fullName: username,
             avatarUrl,
+            schoolName: payload.schoolName ?? null,
+            educationLevel: payload.educationLevel ?? null,
             passwordHash,
             role: PrismaUserRole.STUDENT,
             emailVerified: false,
@@ -360,9 +362,13 @@ export class AuthService {
       );
     }
 
-    const updated = await this.prisma.appUser.update({
-      where: { id: userId },
-      data: { role: toPrismaRole(role) },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedUser = await tx.appUser.update({
+        where: { id: userId },
+        data: { role: toPrismaRole(role) },
+      });
+      await this.tokenService.revokeAllUserTokens(userId, tx);
+      return updatedUser;
     });
 
     this.logger.log(`updateRole userId=${userId} newRole=${role}`);

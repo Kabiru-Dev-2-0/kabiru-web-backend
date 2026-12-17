@@ -47,7 +47,7 @@ describe('AuthService', () => {
     assert.deepEqual(queries, ['new.user', 'existing.user']);
   });
 
-  it('stores the registration username and avatar', async () => {
+  it('stores the registration username, avatar, school, and education level', async () => {
     let createdData: Record<string, unknown> | undefined;
     const prisma = {
       appUser: {
@@ -94,11 +94,15 @@ describe('AuthService', () => {
       password: 'password123',
       username: 'New.User',
       avatarUrl: 'https://cdn.kabiru.id/avatar.png',
+      schoolName: 'SMA Negeri 1 Kabiru',
+      educationLevel: 'SMA',
     });
 
     assert.equal(createdData?.username, 'new.user');
     assert.equal(createdData?.fullName, 'new.user');
     assert.equal(createdData?.avatarUrl, 'https://cdn.kabiru.id/avatar.png');
+    assert.equal(createdData?.schoolName, 'SMA Negeri 1 Kabiru');
+    assert.equal(createdData?.educationLevel, 'SMA');
   });
 
   it('creates an inactive user and sends an activation link when admin omits password', async () => {
@@ -168,6 +172,73 @@ describe('AuthService', () => {
     assert.equal(createdUserData?.isActive, false);
     assert.ok(sentActivationUrl?.includes('/activate?token='));
     assert.ok(storedTokenHash && storedTokenHash.length === 64);
+  });
+
+  it('mencabut seluruh token saat role pengguna diperbarui', async () => {
+    let revokedUserId: string | undefined;
+    const prisma = {
+      appUser: {
+        findFirst: async () => ({
+          id: 'user-1',
+          deletedAt: null,
+        }),
+        update: async () => ({
+          id: 'user-1',
+          email: 'siswa@kabiru.id',
+          fullName: 'Siswa',
+          role: PrismaUserRole.STUDENT,
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        }),
+      },
+      $transaction: async (
+        operation: (tx: {
+          appUser: {
+            update: (args: {
+              where: { id: string };
+              data: { role: PrismaUserRole };
+            }) => Promise<{
+              id: string;
+              email: string;
+              fullName: string;
+              role: PrismaUserRole;
+              updatedAt: Date;
+            }>;
+          };
+        }) => Promise<unknown>,
+      ) =>
+        operation({
+          appUser: {
+            update: async () => ({
+              id: 'user-1',
+              email: 'siswa@kabiru.id',
+              fullName: 'Siswa',
+              role: PrismaUserRole.STUDENT,
+              updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            }),
+          },
+        }),
+    } as unknown as PrismaService;
+    const tokenService = {
+      revokeAllUserTokens: async (userId: string) => {
+        revokedUserId = userId;
+      },
+    } as unknown as TokenService;
+    const service = new AuthService(
+      prisma,
+      tokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    const result = await service.updateRole({
+      userId: 'user-1',
+      role: 'student',
+    });
+
+    assert.equal(result.role, 'student');
+    assert.equal(revokedUserId, 'user-1');
   });
 
   it('rejects expired or already-used activation tokens', async () => {
