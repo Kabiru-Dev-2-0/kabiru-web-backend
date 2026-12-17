@@ -15,6 +15,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { MAX_MODULE_VERSION_BYTES } from '@kabiru/contracts';
 import { AppModule } from './app.module';
+import { setupSwaggerDocs } from './swagger/setup-swagger';
 
 // File dikirim sebagai base64 (overhead ~4/3) di dalam JSON, ditambah 1 MB untuk field lain.
 // Diturunkan dari kontrak agar batas gateway ikut berubah jika batas versi modul diubah.
@@ -40,6 +41,9 @@ async function bootstrap() {
     origin: (process.env.CORS_ORIGINS ?? 'http://localhost:3001').split(','),
     credentials: true,
   });
+
+  // 4) Interactive OpenAPI / Swagger UI (/docs & /docs-json)
+  setupSwaggerDocs(app);
 
   await app.listen(Number(process.env.GATEWAY_PORT ?? 3000), '0.0.0.0');
 }
