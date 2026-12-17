@@ -16,6 +16,7 @@ export const AUTH_PATTERNS = {
   MFA_VERIFY: 'auth.mfa.verify',
   MFA_DISABLE: 'auth.mfa.disable',
   ADMIN_RESET_MFA: 'auth.admin.resetMfa',
+  ONBOARD: 'auth.onboard',
 } as const;
 
 export type AuthPattern = (typeof AUTH_PATTERNS)[keyof typeof AUTH_PATTERNS];
