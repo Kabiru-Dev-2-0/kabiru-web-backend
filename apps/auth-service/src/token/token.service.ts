@@ -211,10 +211,30 @@ export class TokenService {
         );
       }
 
+      const user = await this.prisma.appUser.findUnique({
+        where: { id: decoded.userId },
+        select: {
+          id: true,
+          role: true,
+          isActive: true,
+          deletedAt: true,
+        },
+      });
+
+      if (!user || !user.isActive || user.deletedAt) {
+        throw new RpcException(
+          createServiceError({
+            code: 'AUTH_ACCOUNT_INACTIVE',
+            httpStatus: 403,
+            message: 'Akun tidak aktif atau telah dinonaktifkan.',
+          }),
+        );
+      }
+
       return {
         valid: true,
-        userId: decoded.userId,
-        role: decoded.role ?? 'student',
+        userId: user.id,
+        role: toContractRole(user.role),
       };
     } catch (error) {
       if (error instanceof RpcException) {

@@ -39,6 +39,7 @@ import {
   type StudentProfileDto,
 } from '@kabiru/contracts';
 import { mapStudentProfile } from './student-profile.mapper';
+import { requireRoles } from './rbac.util';
 
 type GatewayHeaders = Record<string, string | undefined>;
 type JsonBody = Record<string, unknown>;
@@ -102,31 +103,6 @@ interface ForwardOptions {
   actor?: ActorContext | null;
   /** Role yang diizinkan untuk memanggil endpoint ini. Jika actor.role tidak ada di allowedRoles, return 403 Forbidden. */
   allowedRoles?: readonly UserRole[];
-}
-
-function requireRoles(actor: ActorContext | null, allowedRoles: readonly UserRole[], requestId: string): ActorContext {
-  if (!actor) {
-    throw new UnauthorizedException({
-      error: {
-        code: 'UNAUTHENTICATED',
-        message: 'Autentikasi diperlukan untuk mengakses resource ini.',
-      },
-      meta: { requestId },
-    });
-  }
-  if (!allowedRoles.includes(actor.role)) {
-    throw new HttpException(
-      {
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Role tidak diizinkan melakukan operasi ini.',
-        },
-        meta: { requestId },
-      },
-      HttpStatus.FORBIDDEN,
-    );
-  }
-  return actor;
 }
 
 function normalizeRequestId(input?: string) {
@@ -1410,7 +1386,7 @@ export class AppController {
   /**
    * GET /v1/progress/leaderboard
    *
-   * Mengambil leaderboard mingguan dari progress-service.
+   * Mengambil leaderboard berdasarkan total EXP dari progress-service.
    * Profil pengguna dilengkapi melalui user-service.
    */
   @Get('progress/leaderboard')

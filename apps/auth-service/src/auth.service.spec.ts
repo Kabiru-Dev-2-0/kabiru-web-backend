@@ -174,6 +174,73 @@ describe('AuthService', () => {
     assert.ok(storedTokenHash && storedTokenHash.length === 64);
   });
 
+  it('mencabut seluruh token saat role pengguna diperbarui', async () => {
+    let revokedUserId: string | undefined;
+    const prisma = {
+      appUser: {
+        findFirst: async () => ({
+          id: 'user-1',
+          deletedAt: null,
+        }),
+        update: async () => ({
+          id: 'user-1',
+          email: 'siswa@kabiru.id',
+          fullName: 'Siswa',
+          role: PrismaUserRole.STUDENT,
+          updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+        }),
+      },
+      $transaction: async (
+        operation: (tx: {
+          appUser: {
+            update: (args: {
+              where: { id: string };
+              data: { role: PrismaUserRole };
+            }) => Promise<{
+              id: string;
+              email: string;
+              fullName: string;
+              role: PrismaUserRole;
+              updatedAt: Date;
+            }>;
+          };
+        }) => Promise<unknown>,
+      ) =>
+        operation({
+          appUser: {
+            update: async () => ({
+              id: 'user-1',
+              email: 'siswa@kabiru.id',
+              fullName: 'Siswa',
+              role: PrismaUserRole.STUDENT,
+              updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+            }),
+          },
+        }),
+    } as unknown as PrismaService;
+    const tokenService = {
+      revokeAllUserTokens: async (userId: string) => {
+        revokedUserId = userId;
+      },
+    } as unknown as TokenService;
+    const service = new AuthService(
+      prisma,
+      tokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    const result = await service.updateRole({
+      userId: 'user-1',
+      role: 'student',
+    });
+
+    assert.equal(result.role, 'student');
+    assert.equal(revokedUserId, 'user-1');
+  });
+
   it('rejects expired or already-used activation tokens', async () => {
     const prisma = {
       activationToken: {

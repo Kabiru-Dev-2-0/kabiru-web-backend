@@ -63,7 +63,7 @@ export class LeaderboardController {
       );
     }
 
-    return this.leaderboardService.getWeeklyLeaderboard(
+    return this.leaderboardService.getLeaderboard(
       parsed.data,
     );
   }
@@ -84,6 +84,6 @@ export class LeaderboardController {
       );
     }
 
-    return this.leaderboardService.getWeeklyUserPosition(userId);
+    return this.leaderboardService.getUserPosition(userId);
   }
 }
