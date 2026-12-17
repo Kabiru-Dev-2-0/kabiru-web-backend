@@ -12,8 +12,11 @@ import {
   Post,
   Put,
   Query,
+  Redirect,
+  Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ClientProxy } from '@nestjs/microservices';
 import { randomUUID } from 'node:crypto';
 import { firstValueFrom, timeout as rxTimeout, TimeoutError } from 'rxjs';
@@ -34,6 +37,7 @@ import {
   type UserRole,
   type LeaderboardEntryDto,
   type LeaderboardResultDto,
+  type GoogleOAuthExchangeResponse,
 } from '@kabiru/contracts';
 
 type GatewayHeaders = Record<string, string | undefined>;
@@ -401,6 +405,114 @@ export class AppController {
   // AUTH
   // ==========================================
 
+  /**
+   * GET /v1/auth/google?intent=login|register&redirectOrigin=http://localhost:3001
+   * Redirect browser ke Google consent screen.
+   */
+  @Get('auth/google')
+  googleOAuthInit(
+    @Query('intent') intent: string,
+    @Query('redirectOrigin') redirectOrigin: string,
+    @Res() res: Response,
+  ) {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      res.status(500).json({ error: 'Google OAuth belum dikonfigurasi.' });
+      return;
+    }
+
+    const origin = redirectOrigin || 'http://localhost:3001';
+    const redirectUri = `${process.env.GATEWAY_PUBLIC_URL ?? 'http://localhost:3000'}/v1/auth/google/callback`;
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      access_type: 'offline',
+      prompt: 'select_account',
+      state: Buffer.from(JSON.stringify({ intent: intent || 'login', redirectOrigin: origin })).toString('base64'),
+    });
+
+    res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  }
+
+  /**
+   * GET /v1/auth/google/callback
+   * Google redirect ke sini setelah user menyetujui consent.
+   * Menukar code dengan token lalu redirect ke frontend dengan token di query.
+   */
+  @Get('auth/google/callback')
+  async googleOAuthCallback(
+    @Query('code') code: string,
+    @Query('error') oauthError: string,
+    @Query('state') state: string,
+    @Res() res: Response,
+  ) {
+    let redirectOrigin = 'http://localhost:3001';
+    let intent = 'login';
+
+    try {
+      const parsed = JSON.parse(Buffer.from(state ?? '', 'base64').toString('utf-8')) as {
+        intent?: string;
+        redirectOrigin?: string;
+      };
+      redirectOrigin = parsed.redirectOrigin || redirectOrigin;
+      intent = parsed.intent || intent;
+    } catch {
+      // state parse gagal, gunakan default
+    }
+
+    const frontendCallbackUrl = `${redirectOrigin}/auth/callback`;
+
+    if (oauthError || !code) {
+      res.redirect(`${frontendCallbackUrl}?error=google_auth_failed`);
+      return;
+    }
+
+    const redirectUri = `${process.env.GATEWAY_PUBLIC_URL ?? 'http://localhost:3000'}/v1/auth/google/callback`;
+
+    try {
+      const result = await sendTo<GoogleOAuthExchangeResponse>(
+        this.authClient,
+        AUTH_PATTERNS.GOOGLE_OAUTH_EXCHANGE,
+        { code, redirectUri },
+        { requestId: randomUUID(), actor: null, callerService: 'api-gateway' },
+        RPC_TIMEOUTS.auth,
+      );
+
+      // Sinkronisasi profil di user-service
+      try {
+        await sendTo<unknown>(
+          this.userClient,
+          USER_PATTERNS.PROFILE_CREATE,
+          {
+            userId: result.userId,
+            fullName: result.fullName,
+            role: result.role,
+            avatarUrl: result.avatarUrl,
+          },
+          { requestId: randomUUID(), actor: { userId: result.userId, role: result.role }, callerService: 'api-gateway' },
+          RPC_TIMEOUTS.user,
+        );
+      } catch {
+        // non-blocking
+      }
+
+      const params = new URLSearchParams({
+        accessToken: result.accessToken,
+        refreshToken: result.refreshToken,
+        userId: result.userId,
+        role: result.role,
+        isNewUser: String(result.isNewUser),
+      });
+
+      res.redirect(`${frontendCallbackUrl}?${params.toString()}`);
+    } catch {
+      res.redirect(`${frontendCallbackUrl}?error=google_auth_failed`);
+    }
+  }
+
   @Post('auth/register')
   async register(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
     const requestId = getRequestId(headers);
@@ -481,6 +593,50 @@ export class AppController {
         schoolName: body.schoolName,
         educationLevel: body.educationLevel,
       },
+      { timeoutMs: RPC_TIMEOUTS.user, actor },
+    );
+  }
+
+  /**
+   * PATCH /v1/users/me/onboarding
+   * Menyimpan progress onboarding langkah demi langkah (schoolName, grade, username, avatar).
+   */
+  @Patch('users/me/onboarding')
+  async updateOnboarding(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.userClient,
+      headers,
+      USER_PATTERNS.ONBOARDING_UPDATE,
+      {
+        userId: actor?.userId,
+        step: body.step,
+        activeStep: body.activeStep,
+        schoolName: body.schoolName,
+        grade: body.grade,
+        username: body.username,
+        avatarUrl: body.avatarUrl,
+        complete: body.complete,
+      },
+      { timeoutMs: RPC_TIMEOUTS.user, actor },
+    );
+  }
+
+  /**
+   * GET /v1/users/username-availability?username=x
+   * Cek apakah username tersedia (dipanggil saat onboarding step 3).
+   */
+  @Get('users/username-availability')
+  async checkUsernameAvailability(
+    @Query('username') username: string,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    const actor = await this.resolveActor(headers, false);
+    return this.forward(
+      this.userClient,
+      headers,
+      USER_PATTERNS.USERNAME_CHECK,
+      { userId: actor?.userId, username },
       { timeoutMs: RPC_TIMEOUTS.user, actor },
     );
   }
