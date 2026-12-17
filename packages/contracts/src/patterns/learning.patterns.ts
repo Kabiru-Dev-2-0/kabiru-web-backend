@@ -28,6 +28,7 @@ export const LEARNING_PATTERNS = {
   INTERNAL_TEST_GET_FOR_EVAL: 'learning.internal.test.getForEvaluation',
   INTERNAL_TEST_GET_HINT_CTX: 'learning.internal.test.getHintContext',
   INTERNAL_EDU_LEVEL_VERIFY: 'learning.internal.educationLevel.verify',
+  INTERNAL_CURRICULUM_PROGRESS_MAP: 'learning.internal.curriculum.progressMap',
 
   // 6. SMA - Practice Studi Kasus & 7. SMA - Quiz (Student & Teacher Read)
   PRACTICE_LIST_BY_MATERIAL: 'learning.practice.listByMaterial',
