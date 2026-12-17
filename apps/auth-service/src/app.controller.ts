@@ -6,14 +6,13 @@ import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
 import * as bcrypt from 'bcryptjs';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
+import { env } from 'node:process';
 
 import {
   AUTH_PATTERNS,
   USER_ROLES,
   createServiceError,
   type AdminCreateUserRequest,
-  type GoogleOAuthExchangeRequest,
-  type GoogleOAuthExchangeResponse,
   type InternalRequest,
   type ListUsersQueryDto,
   type LoginRequest,
@@ -30,7 +29,6 @@ type StoredUser = {
   passwordHash: string;
   role: UserRole;
   fullName: string;
-  avatarUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -51,7 +49,6 @@ const DEV_SEED_USERS: StoredUser[] = [
     email: 'guru@kabiru.id',
     fullName: 'Guru Penguji',
     role: 'teacher',
-    avatarUrl: null,
     passwordHash: bcrypt.hashSync('password123', 10),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -61,7 +58,6 @@ const DEV_SEED_USERS: StoredUser[] = [
     email: 'admin@kabiru.id',
     fullName: 'Admin Kabiru',
     role: 'admin',
-    avatarUrl: null,
     passwordHash: bcrypt.hashSync('password123', 10),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -71,7 +67,6 @@ const DEV_SEED_USERS: StoredUser[] = [
     email: 'dev@kabiru.id',
     fullName: 'Developer Modul',
     role: 'developer',
-    avatarUrl: null,
     passwordHash: bcrypt.hashSync('password123', 10),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -81,7 +76,6 @@ const DEV_SEED_USERS: StoredUser[] = [
     email: 'siswa@kabiru.id',
     fullName: 'Siswa Uji Coba',
     role: 'student',
-    avatarUrl: null,
     passwordHash: bcrypt.hashSync('password123', 10),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -553,131 +547,6 @@ export class AppController {
       role: user.role,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
-    };
-  }
-
-  @MessagePattern(AUTH_PATTERNS.GOOGLE_OAUTH_EXCHANGE)
-  async googleOAuthExchange(@Payload() rawPayload: unknown): Promise<GoogleOAuthExchangeResponse> {
-    const payload = unwrapPayload<GoogleOAuthExchangeRequest>(rawPayload);
-    const code = payload.code?.trim();
-    const redirectUri = payload.redirectUri?.trim();
-
-    if (!code || !redirectUri) {
-      throw new RpcException(
-        createServiceError({
-          code: 'VALIDATION_ERROR',
-          httpStatus: 400,
-          message: 'code dan redirectUri wajib diisi.',
-        }),
-      );
-    }
-
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-
-    if (!clientId || !clientSecret) {
-      throw new RpcException(
-        createServiceError({
-          code: 'INTERNAL_ERROR',
-          httpStatus: 500,
-          message: 'Konfigurasi Google OAuth belum tersedia di server.',
-        }),
-      );
-    }
-
-    // 1. Tukar code dengan access_token dari Google
-    let googleTokens: { access_token?: string; id_token?: string };
-    try {
-      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          code,
-          client_id: clientId,
-          client_secret: clientSecret,
-          redirect_uri: redirectUri,
-          grant_type: 'authorization_code',
-        }),
-      });
-      googleTokens = (await tokenRes.json()) as { access_token?: string; id_token?: string };
-      if (!googleTokens.access_token) {
-        throw new Error('No access_token returned from Google');
-      }
-    } catch (err) {
-      logger.error('Google token exchange failed', err);
-      throw new RpcException(
-        createServiceError({
-          code: 'AUTH_GOOGLE_FAILED',
-          httpStatus: 401,
-          message: 'Gagal menukar kode Google. Pastikan kode masih valid.',
-        }),
-      );
-    }
-
-    // 2. Ambil info user dari Google
-    let googleUser: { sub: string; email: string; name: string; picture?: string };
-    try {
-      const infoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${googleTokens.access_token}` },
-      });
-      googleUser = (await infoRes.json()) as { sub: string; email: string; name: string; picture?: string };
-      if (!googleUser.email || !googleUser.sub) {
-        throw new Error('Incomplete user info from Google');
-      }
-    } catch (err) {
-      logger.error('Google userinfo fetch failed', err);
-      throw new RpcException(
-        createServiceError({
-          code: 'AUTH_GOOGLE_FAILED',
-          httpStatus: 401,
-          message: 'Gagal mengambil informasi akun Google.',
-        }),
-      );
-    }
-
-    const email = googleUser.email.trim().toLowerCase();
-    const fullName = googleUser.name?.trim() || email.split('@')[0];
-    const avatarUrl = googleUser.picture ?? null;
-
-    // 3. Upsert user: cari by email, buat baru jika belum ada
-    let user = Array.from(USERS.values()).find((u) => u.email === email);
-    const isNewUser = !user;
-
-    if (!user) {
-      user = {
-        id: randomUUID(),
-        email,
-        fullName,
-        role: 'student' as UserRole,
-        passwordHash: bcrypt.hashSync(randomUUID(), 10), // password tidak dipakai untuk OAuth user
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        avatarUrl,
-      };
-      USERS.set(user.id, user);
-      logger.log(`googleOAuthExchange: new user created userId=${user.id} email=${email}`);
-    } else {
-      // Update avatar jika ada
-      if (avatarUrl && !user.avatarUrl) {
-        user.avatarUrl = avatarUrl;
-        user.updatedAt = new Date().toISOString();
-        USERS.set(user.id, user);
-      }
-      logger.debug(`googleOAuthExchange: existing user userId=${user.id} email=${email}`);
-    }
-
-    const tokens = buildTokenPair(user);
-
-    return {
-      userId: user.id,
-      role: user.role,
-      email: user.email,
-      fullName: user.fullName,
-      avatarUrl: user.avatarUrl ?? null,
-      isNewUser,
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      expiresIn: tokens.expiresIn,
     };
   }
 }
