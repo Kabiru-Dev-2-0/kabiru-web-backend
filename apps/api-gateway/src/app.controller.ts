@@ -25,6 +25,7 @@ import {
   GAME_PATTERNS,
   LEARNING_PATTERNS,
   SubmitGameResultSchema,
+  SubmitQuizBodySchema,
   USER_PATTERNS,
   USER_ROLES,
   PROGRESS_PATTERNS,
@@ -45,9 +46,12 @@ import {
   type OnboardResponse,
 } from '@kabiru/contracts';
 import {
+  buildChallengeUpdatesAfterQuiz,
   computeCurriculumProgress,
   gradeQuizSubmission,
   mergeChallengesWithProgress,
+  QuizGradingValidationError,
+  type GradedQuizPayload,
   type ProgressChallengeRecordLike,
 } from './learning-progress.util';
 import { mapStudentProfile } from './student-profile.mapper';
@@ -1090,10 +1094,12 @@ export class AppController {
       RPC_TIMEOUTS.learningRead,
     );
 
+    const isPracticeFilter =
+      query.hasPractice === 'true' || query.hasPractice === '1' || query.mode === 'practice';
     const materialIds = result.items.map((m) => m.id);
     const scope: CurriculumProgressMapRequestDto = query.topicId
-      ? { topicIds: [query.topicId] }
-      : { materialIds };
+      ? { topicIds: [query.topicId], ...(isPracticeFilter ? { practiceOnly: true } : {}) }
+      : { materialIds, ...(isPracticeFilter ? { practiceOnly: true } : {}) };
     const computed =
       query.topicId || materialIds.length > 0
         ? await this.resolveCurriculumProgress(headers, actor, scope)
@@ -1150,9 +1156,98 @@ export class AppController {
   }
 
   /**
+   * Helper internal: sinkronisasi best-effort ProgressChallenge setelah siswa submit quiz/game.
+   * Tidak melempar error agar kegagalan challenge tidak membatalkan hasil submit utama.
+   */
+  private async syncChallengesAfterQuiz(
+    headers: GatewayHeaders,
+    actor: ActorContext,
+    testEval: Pick<TestForEvaluationInternalDto, 'materialId' | 'educationLevelCode'>,
+    submissionResult: GameSubmissionResultDto,
+  ): Promise<Array<{ challengeId: string; periodStart: string }>> {
+    const meta = this.buildMeta(headers, actor);
+    try {
+      const level = testEval.educationLevelCode ?? 'SMA';
+      const activeChallenges = await sendTo<ChallengeCatalogItemDto[]>(
+        this.learningClient,
+        LEARNING_PATTERNS.CHALLENGE_LIST,
+        { level, onlyActive: true },
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      );
+
+      if (!Array.isArray(activeChallenges) || activeChallenges.length === 0) {
+        return [];
+      }
+
+      let isTopicCompletedNow = false;
+      const hasTopicChallenge = activeChallenges.some((c) => c.type === 'topic_completion');
+      if (
+        hasTopicChallenge &&
+        submissionResult.passed &&
+        Boolean(submissionResult.isFirstCompletion)
+      ) {
+        const computed = await this.resolveCurriculumProgress(headers, actor, {
+          materialIds: [testEval.materialId],
+        });
+        if (computed) {
+          isTopicCompletedNow = Array.from(computed.byTopic.values()).some(
+            (topicProg) => topicProg.total > 0 && topicProg.finished === topicProg.total,
+          );
+        }
+      }
+
+      const commands = buildChallengeUpdatesAfterQuiz({
+        activeChallenges,
+        passed: submissionResult.passed,
+        isFirstCompletion: Boolean(submissionResult.isFirstCompletion),
+        expEarned: submissionResult.expEarned,
+        totalExp: submissionResult.totalExp,
+        currentStreak: submissionResult.currentStreak ?? 0,
+        isTopicCompletedNow,
+      });
+
+      if (commands.length === 0) {
+        return [];
+      }
+
+      const settled = await Promise.allSettled(
+        commands.map((cmd) =>
+          sendTo<unknown>(
+            this.progressClient,
+            PROGRESS_PATTERNS.CHALLENGE_UPDATE,
+            {
+              userId: actor.userId,
+              challengeId: cmd.challengeId,
+              periodStart: cmd.periodStart,
+              ...(cmd.incrementValue !== undefined ? { incrementValue: cmd.incrementValue } : {}),
+              ...(cmd.setValue !== undefined ? { setValue: cmd.setValue } : {}),
+            },
+            meta,
+            RPC_TIMEOUTS.progressTransaction,
+          ).then(() => ({
+            challengeId: cmd.challengeId,
+            periodStart: cmd.periodStart,
+          })),
+        ),
+      );
+
+      return settled
+        .filter(
+          (r): r is PromiseFulfilledResult<{ challengeId: string; periodStart: string }> =>
+            r.status === 'fulfilled',
+        )
+        .map((r) => r.value);
+    } catch (err) {
+      console.warn('[Gateway] Gagal sinkronisasi ProgressChallenge pasca-submit:', err);
+      return [];
+    }
+  }
+
+  /**
    * POST /v1/learning/quizzes/:testId/submit (Authenticated)
    * Menyimpan hasil jawaban Quiz siswa (server-side grading anti-cheat atau skor Game Module)
-   * sekaligus memperbarui ProgressTest, EXP, DailyActivity, dan Level di progress-service.
+   * sekaligus memperbarui ProgressTest, EXP, DailyActivity, Streak, Level, dan ProgressChallenge.
    */
   @Post('learning/quizzes/:testId/submit')
   async submitQuiz(
@@ -1169,8 +1264,26 @@ export class AppController {
       });
     }
 
+    const parsedBody = SubmitQuizBodySchema.safeParse(body);
+    if (!parsedBody.success) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: parsedBody.error.issues[0]?.message ?? 'Payload jawaban quiz tidak valid.',
+            details: parsedBody.error.issues.map((issue) => ({
+              field: issue.path.join('.') || 'body',
+              reason: issue.message,
+            })),
+          },
+          meta: { requestId },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
     const meta = this.buildMeta(headers, actor);
-    const quizBody = body as SubmitQuizRequestDto;
+    const quizBody = parsedBody.data as SubmitQuizRequestDto;
 
     // 1. Ambil detail soal & kunci jawaban dari learning-service (internal only)
     const testEval = await sendTo<TestForEvaluationInternalDto>(
@@ -1181,10 +1294,41 @@ export class AppController {
       RPC_TIMEOUTS.learningRead,
     );
 
-    // 2. Penilaian server-side (atau normalisasi skor jika quiz berupa Game Module)
-    const graded = gradeQuizSubmission(testEval, quizBody);
+    const isAuthor = AUTHORING_ROLES.includes(actor.role);
+    if (!isAuthor && testEval.status !== 'published') {
+      throw new HttpException(
+        {
+          error: {
+            code: 'NOT_FOUND',
+            message: 'Soal quiz tidak ditemukan atau belum dipublikasikan.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.NOT_FOUND,
+      );
+    }
 
-    // 3. Simpan Submission + Score + Update ProgressTest + EXP secara atomik di progress-service
+    // 2. Penilaian server-side (anti-cheat) atau normalisasi skor jika quiz berupa Game Module
+    let graded: GradedQuizPayload;
+    try {
+      graded = gradeQuizSubmission(testEval, quizBody);
+    } catch (err) {
+      if (err instanceof QuizGradingValidationError) {
+        throw new HttpException(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: err.message,
+            },
+            meta: { requestId },
+          },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      throw err;
+    }
+
+    // 3. Simpan Submission + Score + Update ProgressTest + Streak + EXP secara atomik di progress-service
     const submissionResult = await sendTo<GameSubmissionResultDto>(
       this.progressClient,
       PROGRESS_PATTERNS.SUBMISSION_CREATE,
@@ -1192,12 +1336,12 @@ export class AppController {
         userId: actor.userId,
         testId,
         maxScore: graded.maxScore,
+        maxAttempts: testEval.maxAttempts,
         rawScore: graded.rawScore,
         rawMax: graded.rawMax,
         unit: graded.unit,
-        hintsUsed: typeof quizBody.hintsUsed === 'number' ? quizBody.hintsUsed : 0,
-        durationSeconds:
-          typeof quizBody.durationSeconds === 'number' ? quizBody.durationSeconds : 0,
+        hintsUsed: quizBody.hintsUsed ?? 0,
+        durationSeconds: quizBody.durationSeconds ?? 0,
         answers:
           quizBody.answers ??
           (quizBody.answer !== undefined ? { submittedAnswer: quizBody.answer } : {}),
@@ -1206,9 +1350,18 @@ export class AppController {
       RPC_TIMEOUTS.progressTransaction,
     );
 
+    // 4. Sinkronisasi ProgressChallenge (best-effort) agar halaman Tantangan langsung ter-update
+    const updatedChallenges = await this.syncChallengesAfterQuiz(
+      headers,
+      actor,
+      testEval,
+      submissionResult,
+    );
+
     return formatSuccessResponse(requestId, {
       ...submissionResult,
       gradedServerSide: graded.gradedServerSide,
+      updatedChallenges,
     });
   }
 
@@ -1233,7 +1386,7 @@ export class AppController {
     const actor = await this.resolveActor(headers, true);
     const meta = this.buildMeta(headers, actor);
 
-    const catalog = await sendTo<Array<{ id: string; targetValue: number } & Record<string, unknown>>>(
+    const catalog = await sendTo<ChallengeCatalogItemDto[]>(
       this.learningClient,
       LEARNING_PATTERNS.CHALLENGE_LIST,
       query,
@@ -1641,7 +1794,7 @@ export class AppController {
     }
 
     // 1. Verifikasi keberadaan soal/kuis di learning-service
-    const testMeta = await sendTo<{ id: string; points: number; maxAttempts: number | null }>(
+    const testMeta = await sendTo<TestForEvaluationInternalDto>(
       this.learningClient,
       LEARNING_PATTERNS.INTERNAL_TEST_GET_FOR_EVAL,
       { testId: parsed.data.testId },
@@ -1649,21 +1802,32 @@ export class AppController {
       RPC_TIMEOUTS.learningRead,
     );
 
-    // 2. Normalisasi skor & cairkan EXP di progress-service (dikembalikan ke Host -> kabiru:result)
-    const submissionResult = await sendTo<unknown>(
+    // 2. Normalisasi skor & cairkan EXP + Streak di progress-service (dikembalikan ke Host -> kabiru:result)
+    const submissionResult = await sendTo<GameSubmissionResultDto>(
       this.progressClient,
       PROGRESS_PATTERNS.SUBMISSION_CREATE,
       {
         ...parsed.data,
         userId: actor.userId,
         maxScore: 100,
+        maxAttempts: testMeta.maxAttempts,
         testPoints: testMeta.points,
       },
       this.buildMeta(headers, actor),
       RPC_TIMEOUTS.progressTransaction,
     );
 
-    return formatSuccessResponse(requestId, submissionResult);
+    const updatedChallenges = await this.syncChallengesAfterQuiz(
+      headers,
+      actor,
+      testMeta,
+      submissionResult,
+    );
+
+    return formatSuccessResponse(requestId, {
+      ...submissionResult,
+      updatedChallenges,
+    });
   }
 
   /**

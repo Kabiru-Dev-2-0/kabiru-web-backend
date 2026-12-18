@@ -1,5 +1,8 @@
 import type {
+  ChallengeCatalogItemDto,
   ChallengeStudentProgressDto,
+  ChallengeTierDto,
+  ChallengeTierProgressDto,
   CurriculumProgressMapResponseDto,
   ProgressSummaryDto,
   SubmitQuizRequestDto,
@@ -76,46 +79,251 @@ export interface ProgressChallengeRecordLike {
   updatedAt?: string | Date;
 }
 
-export function mergeChallengesWithProgress<
-  T extends { id: string; targetValue: number },
->(
+export type ChallengeMergeInput = {
+  id: string;
+  period?: string | null;
+  maxScore?: number | null;
+  targetValue?: number | null;
+  tiers?: ChallengeTierDto[];
+};
+
+function toUtcDateKey(date: Date | string): string {
+  return new Date(date).toISOString().slice(0, 10);
+}
+
+/**
+ * Menghitung kunci tanggal `periodStart` (format YYYY-MM-DD UTC) untuk challenge periodik
+ * maupun permanen agar konsisten saat membaca (`GET /learning/challenges`) dan menulis
+ * (`progress.challenge.update`).
+ */
+export function resolveChallengePeriodStart(
+  period: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  const normalized = (period ?? 'permanent').trim().toLowerCase();
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth();
+  const day = now.getUTCDate();
+
+  if (normalized === 'daily') {
+    return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+  }
+
+  if (normalized === 'weekly') {
+    // ISO week: mulai hari Senin (UTC)
+    const utcDay = now.getUTCDay(); // 0=Min, 1=Sen, ..., 6=Sab
+    const daysSinceMonday = utcDay === 0 ? 6 : utcDay - 1;
+    return new Date(Date.UTC(year, month, day - daysSinceMonday)).toISOString().slice(0, 10);
+  }
+
+  if (normalized === 'monthly') {
+    return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+  }
+
+  return '1970-01-01';
+}
+
+function isPeriodicChallenge(period: string | null | undefined): boolean {
+  const normalized = (period ?? 'permanent').trim().toLowerCase();
+  return normalized === 'daily' || normalized === 'weekly' || normalized === 'monthly';
+}
+
+/**
+ * Menggabungkan katalog Challenge (dari learning-service) dengan record ProgressChallenge
+ * (dari progress-service), termasuk:
+ * - Filter periode aktif (daily/weekly/monthly otomatis reset 0 pada periode baru).
+ * - Kalkulasi target & tahapan dari `tiers[].threshold` (bronze -> silver -> gold).
+ */
+export function mergeChallengesWithProgress<T extends ChallengeMergeInput>(
   challenges: T[],
   records: ProgressChallengeRecordLike[],
-): Array<T & { progress: ChallengeStudentProgressDto }> {
-  // Records dari progress-service sudah diurutkan periodStart DESC; ambil record terbaru per challengeId.
-  const latestByChallenge = new Map<string, ProgressChallengeRecordLike>();
+  now: Date = new Date(),
+): Array<
+  Omit<T, 'tiers'> & {
+    tiers?: ChallengeTierProgressDto[];
+    progress: ChallengeStudentProgressDto;
+  }
+> {
+  const recordsByChallenge = new Map<string, ProgressChallengeRecordLike[]>();
   for (const rec of records) {
-    if (!latestByChallenge.has(rec.challengeId)) {
-      latestByChallenge.set(rec.challengeId, rec);
-    }
+    const list = recordsByChallenge.get(rec.challengeId) ?? [];
+    list.push(rec);
+    recordsByChallenge.set(rec.challengeId, list);
   }
 
   return challenges.map((challenge) => {
-    const rec = latestByChallenge.get(challenge.id);
-    const targetValue = Math.max(0, Number(challenge.targetValue ?? 0));
-    const currentValue = rec ? Math.max(0, Number(rec.currentValue ?? 0)) : 0;
-    const bestValue = rec ? Math.max(0, Number(rec.bestValue ?? 0)) : 0;
+    const candidateRecords = recordsByChallenge.get(challenge.id) ?? [];
+    let activeRec: ProgressChallengeRecordLike | undefined;
+
+    if (isPeriodicChallenge(challenge.period)) {
+      const expectedPeriodKey = resolveChallengePeriodStart(challenge.period, now);
+      activeRec = candidateRecords.find(
+        (rec) => toUtcDateKey(rec.periodStart) === expectedPeriodKey,
+      );
+    } else {
+      // Permanent: records sudah diurutkan periodStart DESC; ambil yang terbaru
+      activeRec = candidateRecords[0];
+    }
+
+    const currentValue = activeRec ? Math.max(0, Number(activeRec.currentValue ?? 0)) : 0;
+    const bestValue = activeRec ? Math.max(0, Number(activeRec.bestValue ?? 0)) : 0;
+
+    const sortedTiers = [...(challenge.tiers ?? [])].sort((a, b) => a.threshold - b.threshold);
+    const tiersWithStatus: ChallengeTierProgressDto[] | undefined = challenge.tiers
+      ? sortedTiers.map((t) => ({
+          ...t,
+          isUnlocked: currentValue >= t.threshold,
+        }))
+      : undefined;
+
+    const unlockedTiers = (tiersWithStatus ?? []).filter((t) => t.isUnlocked);
+    const nextLockedTier = (tiersWithStatus ?? []).find((t) => !t.isUnlocked) ?? null;
+
+    const totalTiers = sortedTiers.length;
+    const completedTiers = unlockedTiers.length;
+    const currentTier =
+      unlockedTiers.length > 0 ? unlockedTiers[unlockedTiers.length - 1].tier : null;
+    const nextTier = nextLockedTier
+      ? {
+          tier: nextLockedTier.tier,
+          threshold: nextLockedTier.threshold,
+          rewardExp: nextLockedTier.rewardExp,
+        }
+      : null;
+
+    let targetValue = 1;
+    if (sortedTiers.length > 0) {
+      targetValue = Math.max(
+        1,
+        nextLockedTier
+          ? nextLockedTier.threshold
+          : sortedTiers[sortedTiers.length - 1].threshold,
+      );
+    } else if (typeof challenge.targetValue === 'number' && challenge.targetValue > 0) {
+      targetValue = challenge.targetValue;
+    } else if (typeof challenge.maxScore === 'number' && challenge.maxScore > 0) {
+      targetValue = challenge.maxScore;
+    }
+
     const percentage =
-      targetValue > 0
-        ? Math.min(100, Math.round((currentValue / targetValue) * 100))
-        : 0;
-    const isCompleted = targetValue > 0 && currentValue >= targetValue;
+      targetValue > 0 ? Math.min(100, Math.round((currentValue / targetValue) * 100)) : 0;
+    const isCompleted =
+      totalTiers > 0 ? completedTiers === totalTiers : currentValue >= targetValue;
 
     return {
       ...challenge,
+      ...(tiersWithStatus !== undefined ? { tiers: tiersWithStatus } : {}),
       progress: {
         currentValue,
         bestValue,
         targetValue,
         percentage,
         isCompleted,
-        periodStart: rec?.periodStart
-          ? new Date(rec.periodStart).toISOString()
+        currentTier,
+        nextTier,
+        completedTiers,
+        totalTiers,
+        periodStart: activeRec?.periodStart
+          ? new Date(activeRec.periodStart).toISOString()
           : null,
-        updatedAt: rec?.updatedAt ? new Date(rec.updatedAt).toISOString() : null,
+        updatedAt: activeRec?.updatedAt ? new Date(activeRec.updatedAt).toISOString() : null,
       },
     };
   });
+}
+
+export interface ChallengeUpdateCommand {
+  challengeId: string;
+  periodStart: string;
+  incrementValue?: number;
+  setValue?: number;
+}
+
+export interface QuizChallengeSyncContext {
+  activeChallenges: Pick<ChallengeCatalogItemDto, 'id' | 'type' | 'period' | 'isActive'>[];
+  passed: boolean;
+  isFirstCompletion: boolean;
+  expEarned: number;
+  totalExp: number | string;
+  currentStreak: number;
+  isTopicCompletedNow: boolean;
+  now?: Date;
+}
+
+/**
+ * Menurunkan daftar perintah update `ProgressChallenge` pasca-submit quiz secara deterministik
+ * (pure function) untuk seluruh tipe challenge: `streak`, `test_count`, `total_exp`, `topic_completion`.
+ */
+export function buildChallengeUpdatesAfterQuiz(
+  ctx: QuizChallengeSyncContext,
+): ChallengeUpdateCommand[] {
+  const now = ctx.now ?? new Date();
+  const updates: ChallengeUpdateCommand[] = [];
+
+  for (const ch of ctx.activeChallenges) {
+    if (!ch.isActive) continue;
+
+    const periodStart = resolveChallengePeriodStart(ch.period, now);
+    const periodic = isPeriodicChallenge(ch.period);
+
+    switch (ch.type) {
+      case 'streak': {
+        if (ctx.currentStreak > 0) {
+          updates.push({
+            challengeId: ch.id,
+            periodStart,
+            setValue: ctx.currentStreak,
+          });
+        }
+        break;
+      }
+      case 'test_count': {
+        // Challenge permanen hanya bertambah saat kelulusan pertama (anti-farming);
+        // challenge periodik (daily/weekly/monthly) bertambah tiap quiz lulus.
+        if (ctx.passed && (periodic || ctx.isFirstCompletion)) {
+          updates.push({
+            challengeId: ch.id,
+            periodStart,
+            incrementValue: 1,
+          });
+        }
+        break;
+      }
+      case 'total_exp': {
+        if (periodic) {
+          if (ctx.expEarned > 0) {
+            updates.push({
+              challengeId: ch.id,
+              periodStart,
+              incrementValue: ctx.expEarned,
+            });
+          }
+        } else {
+          const totalExpNum = Number(ctx.totalExp);
+          if (Number.isFinite(totalExpNum) && totalExpNum > 0) {
+            updates.push({
+              challengeId: ch.id,
+              periodStart,
+              setValue: totalExpNum,
+            });
+          }
+        }
+        break;
+      }
+      case 'topic_completion': {
+        if (ctx.passed && ctx.isFirstCompletion && ctx.isTopicCompletedNow) {
+          updates.push({
+            challengeId: ch.id,
+            periodStart,
+            incrementValue: 1,
+          });
+        }
+        break;
+      }
+    }
+  }
+
+  return updates;
 }
 
 function normalizeScalar(value: unknown): string {
@@ -130,6 +338,13 @@ function toStringArray(value: unknown): string[] | null {
   return value.map((item) => normalizeScalar(item));
 }
 
+export class QuizGradingValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'QuizGradingValidationError';
+  }
+}
+
 export interface GradedQuizPayload {
   rawScore: number;
   rawMax: number;
@@ -138,31 +353,57 @@ export interface GradedQuizPayload {
   gradedServerSide: boolean;
 }
 
+function extractExpectedAnswer(answerKey: Record<string, unknown> | null | undefined): unknown {
+  if (!answerKey) return undefined;
+  return (
+    answerKey.correctOptionId ??
+    answerKey.correctOptionIds ??
+    answerKey.correctOrder ??
+    answerKey.correctAnswer ??
+    answerKey.expected ??
+    answerKey.answer ??
+    answerKey.acceptedAnswers ??
+    answerKey.mapping
+  );
+}
+
 /**
  * Menilai jawaban quiz di sisi server (anti-cheat) menggunakan answerKey dari learning-service,
- * atau meneruskan skor ternormalisasi jika quiz berupa Game Module interaktif.
+ * atau meneruskan skor ternormalisasi HANYA jika soal berupa Game Module (`gameModuleVersionId`)
+ * atau tidak memiliki kunci jawaban server-side (`answerKey`).
  */
 export function gradeQuizSubmission(
   testEval: TestForEvaluationInternalDto,
   body: SubmitQuizRequestDto,
 ): GradedQuizPayload {
   const maxScore = testEval.points > 0 ? testEval.points : 100;
+  const expected = extractExpectedAnswer(testEval.answerKey);
+  const canUseClientScore = Boolean(testEval.gameModuleVersionId) || expected === undefined;
+  const hasSubmittedAnswer = body.answer !== undefined || body.answers !== undefined;
 
-  // 1. Jalur skor langsung (untuk Quiz berbasis Game Module interaktif)
+  // 1. Jalur skor langsung (HANYA untuk Quiz berbasis Game Module atau soal tanpa answerKey)
   if (body.rawScore !== undefined || body.score !== undefined) {
-    const rawScore = Number(body.rawScore ?? body.score ?? 0);
-    const rawMax = Number(body.rawMax ?? maxScore);
-    return {
-      rawScore: Number.isFinite(rawScore) ? rawScore : 0,
-      rawMax: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : maxScore,
-      maxScore,
-      unit: body.unit ?? 'points',
-      gradedServerSide: false,
-    };
+    if (canUseClientScore) {
+      const rawScore = Number(body.rawScore ?? body.score ?? 0);
+      const rawMax = Number(body.rawMax ?? maxScore);
+      return {
+        rawScore: Number.isFinite(rawScore) ? rawScore : 0,
+        rawMax: Number.isFinite(rawMax) && rawMax > 0 ? rawMax : maxScore,
+        maxScore,
+        unit: body.unit ?? 'points',
+        gradedServerSide: false,
+      };
+    }
+
+    // Proteksi OWASP A04 (Anti-Cheat): tolak upaya mem-bypass server-side grading
+    if (!hasSubmittedAnswer) {
+      throw new QuizGradingValidationError(
+        'Soal ini dinilai otomatis di server. Wajib menyertakan field answer atau answers, bukan skor langsung.',
+      );
+    }
   }
 
   // 2. Server-side grading dari answerKey
-  const key = testEval.answerKey ?? {};
   const submitted =
     body.answer !== undefined
       ? body.answer
@@ -179,16 +420,6 @@ export function gradeQuizSubmission(
       gradedServerSide: true,
     };
   }
-
-  const expected =
-    key.correctOptionId ??
-    key.correctOptionIds ??
-    key.correctOrder ??
-    key.correctAnswer ??
-    key.expected ??
-    key.answer ??
-    key.acceptedAnswers ??
-    key.mapping;
 
   if (expected === undefined) {
     // Fallback aman bila soal belum memiliki kunci jawaban eksplisit

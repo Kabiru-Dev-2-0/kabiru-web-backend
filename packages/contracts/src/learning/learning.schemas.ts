@@ -259,6 +259,33 @@ export const ListChallengesQuerySchema = z.object({
     .default(true),
 });
 
+export const SubmitQuizBodySchema = z
+  .object({
+    answer: z.unknown().optional(),
+    answers: z
+      .record(z.string(), z.unknown())
+      .refine((val) => isWithinJsonByteLimit(val, MAX_JSONB_BYTES), {
+        message: 'Payload answers melebihi batas ukuran 32 KB',
+      })
+      .optional(),
+    score: z.number().finite().min(0).max(1000).optional(),
+    rawScore: z.number().finite().min(0).optional(),
+    rawMax: z.number().finite().positive('rawMax harus lebih besar dari 0').optional(),
+    unit: z.string().trim().max(30).optional(),
+    hintsUsed: z.number().int().min(0).max(10).default(0),
+    durationSeconds: z.number().int().min(0).max(86_400).default(0),
+  })
+  .refine(
+    (d) =>
+      d.answer !== undefined ||
+      d.answers !== undefined ||
+      d.score !== undefined ||
+      d.rawScore !== undefined,
+    {
+      message: 'Wajib menyertakan jawaban (answer/answers) atau skor permainan (score/rawScore)',
+    },
+  );
+
 export type TestIdParamDto = z.infer<typeof TestIdParamSchema>;
 export type GetTestHintParamsDto = z.infer<typeof GetTestHintParamsSchema>;
 export type CreateTestDto = z.infer<typeof CreateTestSchema>;

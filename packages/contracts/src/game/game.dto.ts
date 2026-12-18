@@ -137,4 +137,8 @@ export interface GameSubmissionResultDto {
   currentLevel: { id: string; name: string; minExp: number } | null;
   leveledUp: boolean;
   isPreview: boolean;
+  isFirstCompletion?: boolean;
+  currentStreak?: number;
+  longestStreak?: number;
+  attemptsCount?: number;
 }
