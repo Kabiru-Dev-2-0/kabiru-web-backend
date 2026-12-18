@@ -66,6 +66,10 @@ export interface TopicItemDto {
 export interface MaterialListItemDto {
   id: string;
   topicId: string;
+  topicTitle?: string;
+  subjectId?: string;
+  subjectName?: string;
+  educationLevelCode?: EducationLevelCode;
   number: number;
   title: string;
   description: string | null;
@@ -82,6 +86,7 @@ export interface CurriculumProgressMapRequestDto {
   subjectIds?: string[];
   topicIds?: string[];
   materialIds?: string[];
+  practiceOnly?: boolean;
 }
 
 export interface CurriculumProgressMapMaterialNode {
@@ -101,12 +106,22 @@ export interface CurriculumProgressMapResponseDto {
   allTestIds: string[];
 }
 
+export interface ChallengeTierNextDto {
+  tier: 'bronze' | 'silver' | 'gold';
+  threshold: number;
+  rewardExp: number;
+}
+
 export interface ChallengeStudentProgressDto {
   currentValue: number;
   bestValue: number;
   targetValue: number;
   percentage: number;
   isCompleted: boolean;
+  currentTier: 'bronze' | 'silver' | 'gold' | null;
+  nextTier: ChallengeTierNextDto | null;
+  completedTiers: number;
+  totalTiers: number;
   periodStart: string | null;
   updatedAt: string | null;
 }
@@ -176,6 +191,8 @@ export interface MaterialDetailDto {
 export interface TestForEvaluationInternalDto {
   id: string;
   materialId: string;
+  gameModuleVersionId: string | null;
+  educationLevelCode?: EducationLevelCode;
   questionType: string;
   points: number;
   difficulty: DifficultyTypeDto;
@@ -345,6 +362,10 @@ export interface ChallengeTierDto {
   threshold: number;
   rewardExp: number;
   badge: BadgeCatalogItemDto | null;
+}
+
+export interface ChallengeTierProgressDto extends ChallengeTierDto {
+  isUnlocked: boolean;
 }
 
 export interface ChallengeCatalogItemDto {

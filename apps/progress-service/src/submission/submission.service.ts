@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { ExpSource, MasteryLevel, Prisma, ProgressStatus } from '.prisma/progress-client';
 import type { GameSubmissionResultDto } from '@kabiru/contracts';
 import { PrismaService } from '../prisma/prisma.service';
-import { normalizeToUtcDate } from '../common/date.util';
+import { getDaysDifference, normalizeToUtcDate } from '../common/date.util';
 import { createRpcError } from '../common/rpc-exception.util';
 
 export interface CreateGameSubmissionInput {
   userId: string;
   testId: string;
   maxScore?: number;
+  maxAttempts?: number | null;
   score?: number;
   rawScore?: number;
   rawMax?: number;
@@ -18,6 +19,15 @@ export interface CreateGameSubmissionInput {
   answers?: Record<string, unknown>;
 }
 
+const MASTERY_RANK: Record<MasteryLevel, number> = {
+  [MasteryLevel.NOVICE]: 0,
+  [MasteryLevel.BEGINNER]: 1,
+  [MasteryLevel.ADVANCE_BEGINNER]: 2,
+  [MasteryLevel.ADVANCE]: 3,
+  [MasteryLevel.COMPETENT]: 4,
+  [MasteryLevel.EXPERT]: 5,
+};
+
 export function resolveMasteryFromNormalizedScore(score100: number): MasteryLevel {
   if (score100 >= 95) return MasteryLevel.EXPERT;
   if (score100 >= 85) return MasteryLevel.COMPETENT;
@@ -25,6 +35,90 @@ export function resolveMasteryFromNormalizedScore(score100: number): MasteryLeve
   if (score100 >= 60) return MasteryLevel.ADVANCE_BEGINNER;
   if (score100 >= 40) return MasteryLevel.BEGINNER;
   return MasteryLevel.NOVICE;
+}
+
+export function pickBestMastery(
+  prev: MasteryLevel | null | undefined,
+  next: MasteryLevel,
+): MasteryLevel {
+  if (!prev) return next;
+  return MASTERY_RANK[prev] >= MASTERY_RANK[next] ? prev : next;
+}
+
+export interface StreakComputationResult {
+  currentStreak: number;
+  longestStreak: number;
+  lastActivityDate: Date;
+  streakFreezeCount: number;
+  freezeUsed: boolean;
+}
+
+export function computeNextStreak(
+  prevStat:
+    | {
+        currentStreak: number;
+        longestStreak: number;
+        lastActivityDate: Date | null;
+        streakFreezeCount: number;
+      }
+    | null
+    | undefined,
+  activityDate: Date,
+): StreakComputationResult {
+  const prevFreeze = prevStat?.streakFreezeCount ?? 0;
+
+  if (!prevStat || !prevStat.lastActivityDate) {
+    const longest = Math.max(prevStat?.longestStreak ?? 0, 1);
+    return {
+      currentStreak: 1,
+      longestStreak: longest,
+      lastActivityDate: activityDate,
+      streakFreezeCount: prevFreeze,
+      freezeUsed: false,
+    };
+  }
+
+  const diffDays = getDaysDifference(prevStat.lastActivityDate, activityDate);
+
+  if (diffDays <= 0) {
+    return {
+      currentStreak: Math.max(prevStat.currentStreak, 1),
+      longestStreak: Math.max(prevStat.longestStreak, Math.max(prevStat.currentStreak, 1)),
+      lastActivityDate: prevStat.lastActivityDate,
+      streakFreezeCount: prevFreeze,
+      freezeUsed: false,
+    };
+  }
+
+  if (diffDays === 1) {
+    const nextCurrent = prevStat.currentStreak + 1;
+    return {
+      currentStreak: nextCurrent,
+      longestStreak: Math.max(prevStat.longestStreak, nextCurrent),
+      lastActivityDate: activityDate,
+      streakFreezeCount: prevFreeze,
+      freezeUsed: false,
+    };
+  }
+
+  if (prevFreeze > 0) {
+    const keptCurrent = Math.max(prevStat.currentStreak, 1);
+    return {
+      currentStreak: keptCurrent,
+      longestStreak: Math.max(prevStat.longestStreak, keptCurrent),
+      lastActivityDate: activityDate,
+      streakFreezeCount: prevFreeze - 1,
+      freezeUsed: true,
+    };
+  }
+
+  return {
+    currentStreak: 1,
+    longestStreak: Math.max(prevStat.longestStreak, 1),
+    lastActivityDate: activityDate,
+    streakFreezeCount: 0,
+    freezeUsed: false,
+  };
 }
 
 @Injectable()
@@ -68,6 +162,29 @@ export class SubmissionService {
     const mastery = resolveMasteryFromNormalizedScore(normalized100);
 
     return this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const prevProgress = await tx.progressTest.findUnique({
+        where: {
+          userId_testId: {
+            userId: dto.userId,
+            testId: dto.testId,
+          },
+        },
+      });
+
+      // 0. Validasi batas percobaan maksimal (maxAttempts) sebelum mencatat submission baru
+      if (
+        typeof dto.maxAttempts === 'number' &&
+        dto.maxAttempts > 0 &&
+        prevProgress &&
+        prevProgress.attemptsCount >= dto.maxAttempts
+      ) {
+        throw createRpcError({
+          code: 'CONFLICT',
+          httpStatus: 409,
+          message: `Batas percobaan maksimal (${dto.maxAttempts}x) untuk soal ini telah tercapai`,
+        });
+      }
+
       // 1. Simpan Submission & Score ternormalisasi
       const submission = await tx.submission.create({
         data: {
@@ -91,14 +208,7 @@ export class SubmissionService {
         },
       });
 
-      const prevProgress = await tx.progressTest.findUnique({
-        where: {
-          userId_testId: {
-            userId: dto.userId,
-            testId: dto.testId,
-          },
-        },
-      });
+      const isFirstCompletion = passed && prevProgress?.status !== ProgressStatus.COMPLETED;
 
       // 2. Anti-Farming EXP (FR-34): Cairkan EXP hanya saat kelulusan pertama pada Test ini
       let expEarned = 0;
@@ -120,26 +230,32 @@ export class SubmissionService {
         }
       }
 
+      const activityDate = normalizeToUtcDate();
       const prevStat = await tx.userStat.findUnique({ where: { userId: dto.userId } });
       const prevTotalExp = prevStat?.totalExp ?? BigInt(0);
+      const nextStreak = computeNextStreak(prevStat, activityDate);
 
       const userStat = await tx.userStat.upsert({
         where: { userId: dto.userId },
         update: {
           totalExp: { increment: BigInt(expEarned) },
+          currentStreak: nextStreak.currentStreak,
+          longestStreak: nextStreak.longestStreak,
+          lastActivityDate: nextStreak.lastActivityDate,
+          streakFreezeCount: nextStreak.streakFreezeCount,
         },
         create: {
           userId: dto.userId,
           totalExp: BigInt(expEarned),
-          currentStreak: 0,
-          longestStreak: 0,
-          streakFreezeCount: 0,
+          currentStreak: nextStreak.currentStreak,
+          longestStreak: nextStreak.longestStreak,
+          lastActivityDate: nextStreak.lastActivityDate,
+          streakFreezeCount: nextStreak.streakFreezeCount,
           dailyTarget: 0,
         },
       });
 
       // 3. Catat aktivitas harian (DailyActivity)
-      const activityDate = normalizeToUtcDate();
       await tx.dailyActivity.upsert({
         where: {
           userId_activityDate: {
@@ -150,6 +266,7 @@ export class SubmissionService {
         update: {
           expEarned: { increment: expEarned },
           testsDone: { increment: 1 },
+          ...(nextStreak.freezeUsed ? { freezeUsed: true } : {}),
         },
         create: {
           userId: dto.userId,
@@ -157,15 +274,17 @@ export class SubmissionService {
           expEarned,
           testsDone: 1,
           loggedIn: true,
-          freezeUsed: false,
+          freezeUsed: nextStreak.freezeUsed,
         },
       });
 
-      // 4. Update ProgressTest
+      // 4. Update ProgressTest (bestScore & bestMastery tidak pernah turun)
       const bestScoreVal =
         prevProgress && Number(prevProgress.bestScore) > finalScore
           ? prevProgress.bestScore
           : new Prisma.Decimal(finalScore);
+      const bestMasteryVal = pickBestMastery(prevProgress?.bestMastery, mastery);
+      const nextAttemptsCount = (prevProgress?.attemptsCount ?? 0) + 1;
 
       await tx.progressTest.upsert({
         where: {
@@ -176,7 +295,7 @@ export class SubmissionService {
         },
         update: {
           bestScore: bestScoreVal,
-          bestMastery: mastery,
+          bestMastery: bestMasteryVal,
           attemptsCount: { increment: 1 },
           ...(passed ? {} : { wrongAttemptsCount: { increment: 1 } }),
           status: passed || prevProgress?.status === ProgressStatus.COMPLETED
@@ -188,7 +307,7 @@ export class SubmissionService {
           userId: dto.userId,
           testId: dto.testId,
           bestScore: new Prisma.Decimal(finalScore),
-          bestMastery: mastery,
+          bestMastery: bestMasteryVal,
           attemptsCount: 1,
           wrongAttemptsCount: passed ? 0 : 1,
           status: passed ? ProgressStatus.COMPLETED : ProgressStatus.FAILED,
@@ -233,6 +352,10 @@ export class SubmissionService {
         currentLevel,
         leveledUp,
         isPreview: false,
+        isFirstCompletion,
+        currentStreak: userStat.currentStreak,
+        longestStreak: userStat.longestStreak,
+        attemptsCount: nextAttemptsCount,
       };
     });
   }

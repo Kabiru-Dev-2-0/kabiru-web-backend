@@ -75,6 +75,14 @@ export interface PaginatedResult<TItem> {
   pagination: PaginationMeta;
 }
 
+const PRACTICE_TEST_FILTER: Prisma.TestWhereInput = {
+  OR: [
+    { questionType: { in: ['case_study', 'code_debugger', 'fill_blank'] } },
+    { testCases: { some: {} } },
+    { hints: { some: {} } },
+  ],
+};
+
 @Injectable()
 export class CurriculumService {
   constructor(private readonly prisma: PrismaService) {}
@@ -263,11 +271,7 @@ export class CurriculumService {
               some: {
                 deletedAt: null,
                 ...(!isAuthor ? { status: ContentStatus.PUBLISHED } : {}),
-                OR: [
-                  { questionType: { in: ['case_study', 'code_debugger', 'fill_blank'] } },
-                  { testCases: { some: {} } },
-                  { hints: { some: {} } },
-                ],
+                ...PRACTICE_TEST_FILTER,
               },
             },
           }
@@ -302,12 +306,25 @@ export class CurriculumService {
           status: true,
           updatedAt: true,
           coverAsset: true,
+          topic: {
+            select: {
+              title: true,
+              subject: {
+                select: {
+                  id: true,
+                  name: true,
+                  educationLevel: { select: { code: true } },
+                },
+              },
+            },
+          },
           _count: {
             select: {
               tests: {
                 where: {
                   status: ContentStatus.PUBLISHED,
                   deletedAt: null,
+                  ...(filterPracticeOnly ? PRACTICE_TEST_FILTER : {}),
                 },
               },
             },
@@ -1349,6 +1366,19 @@ export class CurriculumService {
       include: {
         rubric: true,
         testCases: { orderBy: { id: 'asc' } },
+        material: {
+          select: {
+            topic: {
+              select: {
+                subject: {
+                  select: {
+                    educationLevel: { select: { code: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
 
@@ -1365,6 +1395,9 @@ export class CurriculumService {
     return {
       id: row.id,
       materialId: row.materialId,
+      gameModuleVersionId: row.gameModuleVersionId,
+      educationLevelCode: row.material.topic.subject.educationLevel
+        .code as TestForEvaluationInternalDto['educationLevelCode'],
       questionType: row.questionType,
       points: row.points,
       difficulty: row.difficulty.toLowerCase() as DifficultyTypeDto,
@@ -1431,6 +1464,7 @@ export class CurriculumService {
               where: {
                 deletedAt: null,
                 status: ContentStatus.PUBLISHED,
+                ...(params.practiceOnly ? PRACTICE_TEST_FILTER : {}),
               },
               select: { id: true },
             },

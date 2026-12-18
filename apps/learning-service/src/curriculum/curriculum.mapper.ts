@@ -175,11 +175,27 @@ export function toMaterialListItemDto(row: {
   status: ContentStatus;
   updatedAt: Date;
   coverAsset: AssetRow | null;
+  topic?: {
+    title: string;
+    subject: {
+      id: string;
+      name: string;
+      educationLevel: { code: string };
+    };
+  };
   _count: { tests: number };
 }): MaterialListItemDto {
   return {
     id: row.id,
     topicId: row.topicId,
+    ...(row.topic
+      ? {
+          topicTitle: row.topic.title,
+          subjectId: row.topic.subject.id,
+          subjectName: row.topic.subject.name,
+          educationLevelCode: row.topic.subject.educationLevel.code as EducationLevelCode,
+        }
+      : {}),
     number: row.number,
     title: row.title,
     description: row.description,
