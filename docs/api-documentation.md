@@ -745,3 +745,67 @@ Seluruh akun berikut memiliki password default: **`password123`**
     "meta": { "requestId": "..." }
   }
   ```
+
+
+---
+
+## Progress Siswa pada Kurikulum, Menu Practice, Tantangan & Submit Quiz
+
+### 1. Progress Siswa di `/v1/learning/subjects`, `/topics`, `/materials`
+Saat request membawa `Authorization: Bearer <accessToken>`, API Gateway otomatis menggabungkan data `ProgressTest (status = COMPLETED)` dari `progress-service` secara *bottom-up*:
+- **Material selesai** ⇔ `totalTest > 0` dan seluruh `Test` published di dalamnya berstatus `COMPLETED`.
+- **Topic selesai** ⇔ `totalMaterials > 0` dan seluruh `Material` published di dalamnya selesai.
+
+| Endpoint | Field Progress per Item (`data[]`) | Summary Parent (`meta.progress`) |
+|---|---|---|
+| `GET /v1/learning/subjects?level=SMA` | `progress: { finished: totalFinishedTopics, total: totalTopics }` | — |
+| `GET /v1/learning/topics?subjectId=<uuid>` | `progress: { finished: totalFinishedMaterials, total: totalMaterials }` | `meta.progress.subject: { finished: totalFinishedTopics, total: totalTopics }` |
+| `GET /v1/learning/materials?topicId=<uuid>` | `progress: { finished: totalSubmittedTest, total: totalTest }` | `meta.progress.topic: { finished: totalFinishedMaterials, total: totalMaterials }` |
+
+### 2. List Materials untuk Menu Practice
+Endpoint `GET /v1/learning/materials` kini mendukung 2 cara pemanggilan untuk menu **Practice**:
+- **Filter otomatis seluruh materi yang punya Practice (tanpa perlu tahu `topicId`):**
+  `GET /v1/learning/materials?hasPractice=true&level=SMA` *(atau `mode=practice`, bisa ditambah `subjectId` & `search`)*.
+- **Filter dengan `topicId` spesifik:**
+  `GET /v1/learning/materials?topicId=<uuid>&hasPractice=true` *(atau `GET /v1/learning/materials?topicId=<uuid>` jika seluruh materi pada topic tersebut adalah Practice)*.
+
+### 3. Tantangan tiap Siswa + Progressnya
+- `GET /v1/learning/challenges?level=SMA` (dengan Bearer token) otomatis menggabungkan katalog tantangan dengan `ProgressChallenge` milik siswa:
+  ```json
+  {
+    "id": "...",
+    "title": "...",
+    "targetValue": 7,
+    "progress": {
+      "currentValue": 3,
+      "bestValue": 5,
+      "targetValue": 7,
+      "percentage": 43,
+      "isCompleted": false,
+      "periodStart": "2026-12-14T00:00:00.000Z",
+      "updatedAt": "2026-12-14T08:00:00.000Z"
+    }
+  }
+  ```
+
+### 4. Simpan Hasil Jawaban Quiz Siswa + Update Progress
+- **Endpoint:** `POST /v1/learning/quizzes/:testId/submit` *(Authenticated)*
+- **Request Body (Server-Side Grading MCQ / Fill-Blank / Multi-Select / Sorting / Drag-Drop):**
+  ```json
+  {
+    "answer": "B",
+    "hintsUsed": 0,
+    "durationSeconds": 45
+  }
+  ```
+- **Request Body (Quiz berbasis Game Module):**
+  ```json
+  {
+    "rawScore": 8,
+    "rawMax": 10,
+    "unit": "points",
+    "durationSeconds": 60,
+    "answers": { "level": 1 }
+  }
+  ```
+- **Efek:** Menilai jawaban di sisi server (anti-cheat), menyimpan `Submission` & `Score`, meng-update `ProgressTest` (`COMPLETED` jika skor ≥ 70), serta menambahkan EXP (`ExpSource.QUIZ`), `DailyActivity`, dan evaluasi `Level` secara atomik.

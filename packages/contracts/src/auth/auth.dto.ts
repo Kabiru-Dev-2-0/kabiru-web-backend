@@ -185,3 +185,22 @@ export interface ListUsersQueryDto {
     search?: string;
     userIds?: string[];
 }
+
+export interface OnboardRequest {
+    userId: string;
+    fullName?: string;
+    username?: string;
+    avatarUrl?: string | null;
+    schoolName?: string | null;
+    educationLevel?: 'SD' | 'SMP' | 'SMA' | null;
+}
+
+export interface OnboardResponse {
+    userId: string;
+    fullName: string;
+    username: string | null;
+    avatarUrl: string | null;
+    schoolName: string | null;
+    educationLevel: string | null;
+    updatedAt: string;
+}

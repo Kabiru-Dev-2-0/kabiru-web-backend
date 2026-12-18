@@ -20,6 +20,7 @@ import {
   UpdateSubjectPayloadSchema,
   UpdateTestPayloadSchema,
   UpdateTopicPayloadSchema,
+  type CurriculumProgressMapRequestDto,
   type EducationLevelItemDto,
   type MaterialAuthoringDetailDto,
   type MaterialDetailDto,
@@ -219,5 +220,14 @@ export class CurriculumController {
   getTestForEvaluationInternal(@Payload() payload: unknown) {
     const params = validateRpcData(TestIdParamSchema, payload);
     return this.curriculumService.getTestForEvaluationInternal(params);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.INTERNAL_CURRICULUM_PROGRESS_MAP)
+  getCurriculumProgressMapInternal(@Payload() payload: unknown) {
+    const raw =
+      typeof payload === 'object' && payload !== null && 'data' in payload
+        ? (payload as { data?: CurriculumProgressMapRequestDto }).data
+        : (payload as CurriculumProgressMapRequestDto);
+    return this.curriculumService.getCurriculumProgressMapInternal(raw ?? {});
   }
 }

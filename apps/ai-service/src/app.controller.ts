@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { AppService, GenerateHintDto } from './app.service';
+import { AppService, GenerateChatDto, GenerateHintDto } from './app.service';
 
 @Controller()
 export class AppController {
@@ -27,12 +27,18 @@ export class AppController {
     return this.ollamaStatus();
   }
 
-  
   // GEMINI HINT
   @Post('v1/ai/hints')
   @Post('hints')
   async generateHintHttp(@Body() body: GenerateHintDto) {
     return this.appService.generateHint(body);
+  }
+
+  // GEMINI CHATBOT (RAG)
+  @Post('v1/ai/chat')
+  @Post('chat')
+  async generateChatHttp(@Body() body: GenerateChatDto) {
+    return this.appService.generateChat(body);
   }
 
   // TCP Microservice message patterns (for internal service-to-service communication)
@@ -70,7 +76,18 @@ export class AppController {
     const expectedOutput = data?.expectedOutput ?? '';
     const studentCode = data?.studentCode ?? data?.code ?? '';
     const hintUsage = Number(data?.hintUsage ?? 0);
-    return this.appService.submitCode(soal, expectedOutput, studentCode, hintUsage);
+    const testId = data?.testId;
+    const userId = payload?.meta?.actor?.userId ?? data?.userId;
+    const sessionId = data?.sessionId;
+    return this.appService.submitCode(
+      soal,
+      expectedOutput,
+      studentCode,
+      hintUsage,
+      testId,
+      userId,
+      sessionId,
+    );
   }
 
   @MessagePattern({ cmd: 'ollama_status' })
@@ -89,6 +106,21 @@ export class AppController {
         : payload;
     const actorUserId = payload?.meta?.actor?.userId;
     return this.appService.generateHint({
+      ...data,
+      userId: data?.userId ?? actorUserId,
+    });
+  }
+
+  /// GEMINI CHATBOT (TCP CONTRACT)
+  @MessagePattern('ai.chat.generate')
+  @MessagePattern({ cmd: 'ai.chat.generate' })
+  async generateChatTcp(@Payload() payload: any) {
+    const data =
+      payload && typeof payload === 'object' && 'data' in payload && payload.data
+        ? payload.data
+        : payload;
+    const actorUserId = payload?.meta?.actor?.userId;
+    return this.appService.generateChat({
       ...data,
       userId: data?.userId ?? actorUserId,
     });

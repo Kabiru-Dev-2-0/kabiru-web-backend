@@ -63,8 +63,27 @@ export class LeaderboardController {
       );
     }
 
-    return this.leaderboardService.getWeeklyLeaderboard(
+    return this.leaderboardService.getLeaderboard(
       parsed.data,
     );
+  }
+
+  @MessagePattern(PROGRESS_PATTERNS.LEADERBOARD_USER_POSITION)
+  async getUserPosition(@Payload() rawPayload: unknown) {
+    const request =
+      rawPayload as Partial<InternalRequest<unknown>>;
+    const userId = request?.meta?.actor?.userId;
+
+    if (!userId) {
+      throw new RpcException(
+        createServiceError({
+          code: 'UNAUTHENTICATED',
+          httpStatus: 401,
+          message: 'Autentikasi diperlukan.',
+        }),
+      );
+    }
+
+    return this.leaderboardService.getUserPosition(userId);
   }
 }

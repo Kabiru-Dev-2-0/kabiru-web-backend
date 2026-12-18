@@ -31,6 +31,8 @@ import {
   type VerifyTokenRequest,
   type VerifyTokenResponse,
   type UsernameAvailabilityResponse,
+  type OnboardRequest,
+  type OnboardResponse,
 } from '@kabiru/contracts';
 import { PrismaService } from './prisma/prisma.service';
 import { TokenService } from './token/token.service';
@@ -155,6 +157,8 @@ export class AuthService {
             username,
             fullName: username,
             avatarUrl,
+            schoolName: payload.schoolName ?? null,
+            educationLevel: payload.educationLevel ?? null,
             passwordHash,
             role: PrismaUserRole.STUDENT,
             emailVerified: false,
@@ -360,9 +364,13 @@ export class AuthService {
       );
     }
 
-    const updated = await this.prisma.appUser.update({
-      where: { id: userId },
-      data: { role: toPrismaRole(role) },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const updatedUser = await tx.appUser.update({
+        where: { id: userId },
+        data: { role: toPrismaRole(role) },
+      });
+      await this.tokenService.revokeAllUserTokens(userId, tx);
+      return updatedUser;
     });
 
     this.logger.log(`updateRole userId=${userId} newRole=${role}`);
@@ -984,7 +992,142 @@ export class AuthService {
     });
 
     this.logger.log(`adminResetMfa userId=${user.id}`);
-
+    
     return { userId: user.id, mfaEnabled: false };
+  }
+
+  async onboard(payload: Partial<OnboardRequest>): Promise<OnboardResponse> {
+    const userId = payload.userId?.trim();
+    if (!userId) {
+      throw new RpcException(
+        createServiceError({
+          code: 'VALIDATION_ERROR',
+          httpStatus: 400,
+          message: 'userId wajib diisi.',
+          details: [{ field: 'userId', reason: 'wajib diisi' }],
+        }),
+      );
+    }
+
+    const user = await this.prisma.appUser.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive || user.deletedAt) {
+      throw new RpcException(
+        createServiceError({
+          code: 'AUTH_ACCOUNT_INACTIVE',
+          httpStatus: 403,
+          message: 'Akun tidak aktif.',
+        }),
+      );
+    }
+
+    // Explicit allowlist — mencegah Mass Assignment (role, isActive, mfaEnabled, dll. tidak mungkin tertimpa)
+    const updateData: Prisma.AppUserUpdateInput = {};
+
+    if (payload.fullName !== undefined) {
+      const fullName = payload.fullName.trim();
+      if (fullName.length < 2 || fullName.length > 150) {
+        throw new RpcException(
+          createServiceError({
+            code: 'VALIDATION_ERROR',
+            httpStatus: 400,
+            message: 'fullName harus 2–150 karakter.',
+            details: [{ field: 'fullName', reason: 'panjang 2–150 karakter' }],
+          }),
+        );
+      }
+      updateData.fullName = fullName;
+    }
+
+    if (payload.username !== undefined) {
+      const username = payload.username.trim().toLowerCase();
+      if (!username || username.length > 100) {
+        throw new RpcException(
+          createServiceError({
+            code: 'VALIDATION_ERROR',
+            httpStatus: 400,
+            message: 'Username tidak valid (maksimal 100 karakter).',
+            details: [{ field: 'username', reason: 'maksimal 100 karakter' }],
+          }),
+        );
+      }
+      if (username !== user.username) {
+        const taken = await this.prisma.appUser.findUnique({
+          where: { username },
+          select: { id: true },
+        });
+        if (taken && taken.id !== userId) {
+          throw new RpcException(
+            createServiceError({
+              code: 'AUTH_USERNAME_TAKEN',
+              httpStatus: 409,
+              message: 'Username sudah digunakan.',
+            }),
+          );
+        }
+      }
+      updateData.username = username;
+    }
+
+    if (payload.avatarUrl !== undefined) {
+      updateData.avatarUrl = payload.avatarUrl ? payload.avatarUrl.trim() : null;
+    }
+
+    if (payload.schoolName !== undefined) {
+      updateData.schoolName = payload.schoolName ? payload.schoolName.trim() : null;
+    }
+
+    if (payload.educationLevel !== undefined) {
+      const allowedLevels = ['SD', 'SMP', 'SMA'] as const;
+      if (
+        payload.educationLevel !== null &&
+        !allowedLevels.includes(payload.educationLevel)
+      ) {
+        throw new RpcException(
+          createServiceError({
+            code: 'VALIDATION_ERROR',
+            httpStatus: 400,
+            message: 'educationLevel harus SD, SMP, atau SMA.',
+            details: [{ field: 'educationLevel', reason: 'nilai tidak valid' }],
+          }),
+        );
+      }
+      updateData.educationLevel = payload.educationLevel;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      throw new RpcException(
+        createServiceError({
+          code: 'VALIDATION_ERROR',
+          httpStatus: 400,
+          message: 'Minimal satu field onboarding harus diisi.',
+        }),
+      );
+    }
+
+    const updated = await this.prisma.appUser.update({
+      where: { id: userId },
+      data: updateData,
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        avatarUrl: true,
+        schoolName: true,
+        educationLevel: true,
+        updatedAt: true,
+      },
+    });
+
+    this.logger.log(`onboard updated userId=${updated.id}`);
+
+    return {
+      userId: updated.id,
+      fullName: updated.fullName,
+      username: updated.username,
+      avatarUrl: updated.avatarUrl,
+      schoolName: updated.schoolName,
+      educationLevel: updated.educationLevel,
+      updatedAt: updated.updatedAt.toISOString(),
+    };
   }
 }

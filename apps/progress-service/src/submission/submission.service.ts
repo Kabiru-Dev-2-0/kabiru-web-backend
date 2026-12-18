@@ -236,4 +236,36 @@ export class SubmissionService {
       };
     });
   }
+
+  async getCompletedTestIds(dto: {
+    userId: string;
+    testIds?: string[];
+  }): Promise<{ completedTestIds: string[] }> {
+    if (!dto?.userId) {
+      throw createRpcError({
+        code: 'VALIDATION_ERROR',
+        httpStatus: 400,
+        message: 'userId wajib diisi',
+      });
+    }
+
+    if (Array.isArray(dto.testIds) && dto.testIds.length === 0) {
+      return { completedTestIds: [] };
+    }
+
+    const rows = await this.prisma.progressTest.findMany({
+      where: {
+        userId: dto.userId,
+        status: ProgressStatus.COMPLETED,
+        ...(Array.isArray(dto.testIds) && dto.testIds.length > 0
+          ? { testId: { in: dto.testIds } }
+          : {}),
+      },
+      select: { testId: true },
+    });
+
+    return {
+      completedTestIds: rows.map((r) => r.testId),
+    };
+  }
 }

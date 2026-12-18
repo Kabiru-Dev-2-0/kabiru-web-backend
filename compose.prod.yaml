@@ -169,6 +169,9 @@ services:
       NODE_ENV: production
       GATEWAY_PORT: 3000
       ENABLE_DEV_ACTOR_HEADERS: "false"
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
+      API_DOCS_USER: ${API_DOCS_USER:-}
+      API_DOCS_PASSWORD: ${API_DOCS_PASSWORD:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3001}
       AUTH_SERVICE_HOST: auth-service
       AUTH_SERVICE_PORT: 4011

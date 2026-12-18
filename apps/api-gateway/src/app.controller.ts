@@ -30,12 +30,28 @@ import {
   PROGRESS_PATTERNS,
   type ActorContext,
   type ApiSuccessResponse,
+  type CurriculumProgressMapRequestDto,
+  type CurriculumProgressMapResponseDto,
+  type GameSubmissionResultDto,
   type InternalRequest,
   type PaginationMeta,
+  type SubmitQuizRequestDto,
+  type TestForEvaluationInternalDto,
   type UserRole,
   type LeaderboardEntryDto,
   type LeaderboardResultDto,
+  type ChallengeCatalogItemDto,
+  type StudentProfileDto,
+  type OnboardResponse,
 } from '@kabiru/contracts';
+import {
+  computeCurriculumProgress,
+  gradeQuizSubmission,
+  mergeChallengesWithProgress,
+  type ProgressChallengeRecordLike,
+} from './learning-progress.util';
+import { mapStudentProfile } from './student-profile.mapper';
+import { requireRoles } from './rbac.util';
 
 type GatewayHeaders = Record<string, string | undefined>;
 type JsonBody = Record<string, unknown>;
@@ -48,6 +64,7 @@ const AI_PATTERNS = {
   GENERATE: 'ai.generate',
   SUBMIT: 'ai.submit',
   HINT_GENERATE: 'ai.hint.generate',
+  CHAT_GENERATE: 'ai.chat.generate',
 } as const;
 
 const RPC_TIMEOUTS = {
@@ -98,31 +115,6 @@ interface ForwardOptions {
   actor?: ActorContext | null;
   /** Role yang diizinkan untuk memanggil endpoint ini. Jika actor.role tidak ada di allowedRoles, return 403 Forbidden. */
   allowedRoles?: readonly UserRole[];
-}
-
-function requireRoles(actor: ActorContext | null, allowedRoles: readonly UserRole[], requestId: string): ActorContext {
-  if (!actor) {
-    throw new UnauthorizedException({
-      error: {
-        code: 'UNAUTHENTICATED',
-        message: 'Autentikasi diperlukan untuk mengakses resource ini.',
-      },
-      meta: { requestId },
-    });
-  }
-  if (!allowedRoles.includes(actor.role)) {
-    throw new HttpException(
-      {
-        error: {
-          code: 'FORBIDDEN',
-          message: 'Role tidak diizinkan melakukan operasi ini.',
-        },
-        meta: { requestId },
-      },
-      HttpStatus.FORBIDDEN,
-    );
-  }
-  return actor;
 }
 
 function normalizeRequestId(input?: string) {
@@ -567,6 +559,31 @@ export class AppController {
     return formatSuccessResponse(requestId, authResult);
   }
 
+  @Put('auth/onboard')
+  async onboard(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    const authResult = await sendTo<OnboardResponse>(
+      this.authClient,
+      AUTH_PATTERNS.ONBOARD,
+      { ...body, userId: actor?.userId },
+      this.buildMeta(headers),
+      RPC_TIMEOUTS.auth,
+    );
+
+    try {
+      await sendTo<unknown>(
+        this.userClient,
+        USER_PATTERNS.PROFILE_UPDATE,
+        authResult,
+        this.buildMeta(headers),
+        RPC_TIMEOUTS.user,
+      );
+    } catch (err) {
+      console.warn('[Gateway] Gagal sinkronisasi profil onboard:', err);
+    }
+    return formatSuccessResponse(getRequestId(headers), authResult);
+  }
+
   // ==========================================
   // USERS & ROLE MANAGEMENT
   // ==========================================
@@ -581,6 +598,110 @@ export class AppController {
       { userId: actor?.userId },
       { timeoutMs: RPC_TIMEOUTS.user, actor },
     );
+  }
+
+  @Get('students/me/profile')
+  async getStudentProfile(@Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const student = requireRoles(
+      await this.resolveActor(headers, false),
+      ['student'],
+      requestId,
+    );
+    const meta = this.buildMeta(headers, student);
+    const today = new Date().toISOString().slice(0, 10);
+
+    const [
+      profile,
+      ranks,
+      position,
+      challenges,
+      challengeProgress,
+      streak,
+      exp,
+    ] = await Promise.all([
+      sendTo<{
+        fullName: string;
+        avatarUrl?: string | null;
+      }>(
+        this.userClient,
+        USER_PATTERNS.PROFILE_GET,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.user,
+      ),
+      sendTo<Array<{
+        menu: string;
+        averagePoint: number | string;
+        rankTier: { name: string };
+      }>>(
+        this.progressClient,
+        PROGRESS_PATTERNS.RANK_LIST,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<number | null>(
+        this.progressClient,
+        PROGRESS_PATTERNS.LEADERBOARD_USER_POSITION,
+        {},
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<ChallengeCatalogItemDto[]>(
+        this.learningClient,
+        LEARNING_PATTERNS.CHALLENGE_LIST,
+        {
+          level: student.educationLevelCode ?? 'SMA',
+          onlyActive: true,
+        },
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      ),
+      sendTo<Array<{
+        challengeId: string;
+        periodStart: string | Date;
+        currentValue: number;
+      }>>(
+        this.progressClient,
+        PROGRESS_PATTERNS.CHALLENGE_LIST,
+      { userId: student.userId, periodStart: today },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<{ currentStreak: number }>(
+        this.progressClient,
+        PROGRESS_PATTERNS.STREAK_GET,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+      sendTo<{
+        totalExp: number | string;
+        currentLevel: { name: string } | null;
+        nextLevel: { name: string } | null;
+        expToNextLevel: number;
+      }>(
+        this.progressClient,
+        PROGRESS_PATTERNS.EXPERIENCE_USER_LEVEL,
+        { userId: student.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+    ]);
+
+    const data: StudentProfileDto = mapStudentProfile({
+      profile,
+      ranks,
+      position,
+      challenges,
+      challengeProgress,
+      streak,
+      exp,
+      today,
+    });
+
+    return formatSuccessResponse(requestId, data);
   }
 
   @Patch('users/me/profile')
@@ -826,9 +947,72 @@ export class AppController {
     return this.learningRead(headers, LEARNING_PATTERNS.EDUCATION_LEVEL_LIST, {});
   }
 
+  /** Helper internal: ambil progressMap dari learning-service & completedTestIds dari progress-service. */
+  private async resolveCurriculumProgress(
+    headers: GatewayHeaders,
+    actor: ActorContext | null,
+    scope: CurriculumProgressMapRequestDto,
+  ) {
+    const meta = this.buildMeta(headers, actor);
+    try {
+      const progressMap = await sendTo<CurriculumProgressMapResponseDto>(
+        this.learningClient,
+        LEARNING_PATTERNS.INTERNAL_CURRICULUM_PROGRESS_MAP,
+        scope,
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      );
+
+      let completedTestIds: string[] = [];
+      if (actor?.userId && progressMap.allTestIds.length > 0) {
+        try {
+          const completedRes = await sendTo<{ completedTestIds: string[] }>(
+            this.progressClient,
+            PROGRESS_PATTERNS.TEST_COMPLETED_IDS,
+            { userId: actor.userId, testIds: progressMap.allTestIds },
+            meta,
+            RPC_TIMEOUTS.progressRead,
+          );
+          completedTestIds = completedRes?.completedTestIds ?? [];
+        } catch (err) {
+          console.warn('[Gateway] Gagal memuat ProgressTest dari progress-service:', err);
+        }
+      }
+
+      return computeCurriculumProgress(progressMap, completedTestIds);
+    } catch (err) {
+      console.warn('[Gateway] Gagal memuat progressMap dari learning-service:', err);
+      return null;
+    }
+  }
+
   @Get('learning/subjects')
-  subjects(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.SUBJECT_LIST, query);
+  async subjects(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const items = await sendTo<Array<{ id: string; publishedTopicCount?: number } & Record<string, unknown>>>(
+      this.learningClient,
+      LEARNING_PATTERNS.SUBJECT_LIST,
+      query,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    const subjectIds = items.map((s) => s.id);
+    const computed =
+      subjectIds.length > 0
+        ? await this.resolveCurriculumProgress(headers, actor, { subjectIds })
+        : null;
+
+    const enriched = items.map((s) => ({
+      ...s,
+      progress: computed?.bySubject.get(s.id) ?? {
+        finished: 0,
+        total: Number(s.publishedTopicCount ?? 0),
+      },
+    }));
+
+    return formatSuccessResponse(requestId, enriched);
   }
 
   /**
@@ -837,17 +1021,109 @@ export class AppController {
    */
   @Get('learning/curricula')
   curricula(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.SUBJECT_LIST, query);
+    return this.subjects(query, headers);
   }
 
   @Get('learning/topics')
-  topics(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.TOPIC_LIST, query);
+  async topics(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const result = await sendTo<{
+      items: Array<{ id: string; subjectId: string; publishedMaterialCount?: number } & Record<string, unknown>>;
+      pagination: PaginationMeta;
+    }>(
+      this.learningClient,
+      LEARNING_PATTERNS.TOPIC_LIST,
+      query,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    const topicIds = result.items.map((t) => t.id);
+    const scope: CurriculumProgressMapRequestDto = query.subjectId
+      ? { subjectIds: [query.subjectId] }
+      : { topicIds };
+    const computed =
+      query.subjectId || topicIds.length > 0
+        ? await this.resolveCurriculumProgress(headers, actor, scope)
+        : null;
+
+    const enrichedItems = result.items.map((t) => ({
+      ...t,
+      progress: computed?.byTopic.get(t.id) ?? {
+        finished: 0,
+        total: Number(t.publishedMaterialCount ?? 0),
+      },
+    }));
+
+    return {
+      data: enrichedItems,
+      meta: {
+        requestId,
+        pagination: result.pagination,
+        ...(query.subjectId
+          ? {
+              progress: {
+                subject: computed?.bySubject.get(query.subjectId) ?? {
+                  finished: 0,
+                  total: result.pagination.totalItems,
+                },
+              },
+            }
+          : {}),
+      },
+    };
   }
 
   @Get('learning/materials')
-  materials(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.MATERIAL_LIST, query);
+  async materials(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const result = await sendTo<{
+      items: Array<{ id: string; topicId: string; publishedTestCount?: number } & Record<string, unknown>>;
+      pagination: PaginationMeta;
+    }>(
+      this.learningClient,
+      LEARNING_PATTERNS.MATERIAL_LIST,
+      query,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    const materialIds = result.items.map((m) => m.id);
+    const scope: CurriculumProgressMapRequestDto = query.topicId
+      ? { topicIds: [query.topicId] }
+      : { materialIds };
+    const computed =
+      query.topicId || materialIds.length > 0
+        ? await this.resolveCurriculumProgress(headers, actor, scope)
+        : null;
+
+    const enrichedItems = result.items.map((m) => ({
+      ...m,
+      progress: computed?.byMaterial.get(m.id) ?? {
+        finished: 0,
+        total: Number(m.publishedTestCount ?? 0),
+      },
+    }));
+
+    return {
+      data: enrichedItems,
+      meta: {
+        requestId,
+        pagination: result.pagination,
+        ...(query.topicId
+          ? {
+              progress: {
+                topic: computed?.byTopic.get(query.topicId) ?? {
+                  finished: 0,
+                  total: result.pagination.totalItems,
+                },
+              },
+            }
+          : {}),
+      },
+    };
   }
 
   // Route statis '/authoring' dideklarasikan sebelum ':materialId' agar urutan matching eksplisit.
@@ -873,6 +1149,69 @@ export class AppController {
     return this.learningRead(headers, LEARNING_PATTERNS.QUIZ_LIST_BY_MATERIAL, { materialId });
   }
 
+  /**
+   * POST /v1/learning/quizzes/:testId/submit (Authenticated)
+   * Menyimpan hasil jawaban Quiz siswa (server-side grading anti-cheat atau skor Game Module)
+   * sekaligus memperbarui ProgressTest, EXP, DailyActivity, dan Level di progress-service.
+   */
+  @Post('learning/quizzes/:testId/submit')
+  async submitQuiz(
+    @Param('testId') testId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+    if (!actor?.userId) {
+      throw new UnauthorizedException({
+        error: { code: 'UNAUTHENTICATED', message: 'Autentikasi diperlukan untuk mengirim jawaban quiz.' },
+        meta: { requestId },
+      });
+    }
+
+    const meta = this.buildMeta(headers, actor);
+    const quizBody = body as SubmitQuizRequestDto;
+
+    // 1. Ambil detail soal & kunci jawaban dari learning-service (internal only)
+    const testEval = await sendTo<TestForEvaluationInternalDto>(
+      this.learningClient,
+      LEARNING_PATTERNS.INTERNAL_TEST_GET_FOR_EVAL,
+      { testId },
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    // 2. Penilaian server-side (atau normalisasi skor jika quiz berupa Game Module)
+    const graded = gradeQuizSubmission(testEval, quizBody);
+
+    // 3. Simpan Submission + Score + Update ProgressTest + EXP secara atomik di progress-service
+    const submissionResult = await sendTo<GameSubmissionResultDto>(
+      this.progressClient,
+      PROGRESS_PATTERNS.SUBMISSION_CREATE,
+      {
+        userId: actor.userId,
+        testId,
+        maxScore: graded.maxScore,
+        rawScore: graded.rawScore,
+        rawMax: graded.rawMax,
+        unit: graded.unit,
+        hintsUsed: typeof quizBody.hintsUsed === 'number' ? quizBody.hintsUsed : 0,
+        durationSeconds:
+          typeof quizBody.durationSeconds === 'number' ? quizBody.durationSeconds : 0,
+        answers:
+          quizBody.answers ??
+          (quizBody.answer !== undefined ? { submittedAnswer: quizBody.answer } : {}),
+      },
+      meta,
+      RPC_TIMEOUTS.progressTransaction,
+    );
+
+    return formatSuccessResponse(requestId, {
+      ...submissionResult,
+      gradedServerSide: graded.gradedServerSide,
+    });
+  }
+
   // Buka Hint Bertingkat (Level 1: pseudocode, Level 2: cloze_code, Level 3: full_code)
   @Get('learning/tests/:testId/hints/:level')
   testHintByLevel(
@@ -889,8 +1228,36 @@ export class AppController {
   }
 
   @Get('learning/challenges')
-  challenges(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
-    return this.learningRead(headers, LEARNING_PATTERNS.CHALLENGE_LIST, query);
+  async challenges(@Query() query: QueryParams, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const meta = this.buildMeta(headers, actor);
+
+    const catalog = await sendTo<Array<{ id: string; targetValue: number } & Record<string, unknown>>>(
+      this.learningClient,
+      LEARNING_PATTERNS.CHALLENGE_LIST,
+      query,
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    let progressRecords: ProgressChallengeRecordLike[] = [];
+    if (actor?.userId) {
+      try {
+        progressRecords = await sendTo<ProgressChallengeRecordLike[]>(
+          this.progressClient,
+          PROGRESS_PATTERNS.CHALLENGE_LIST,
+          { userId: actor.userId },
+          meta,
+          RPC_TIMEOUTS.progressRead,
+        );
+      } catch (err) {
+        console.warn('[Gateway] Gagal memuat progress tantangan dari progress-service:', err);
+      }
+    }
+
+    const enriched = mergeChallengesWithProgress(catalog, progressRecords);
+    return formatSuccessResponse(requestId, enriched);
   }
 
   @Get('learning/badges')
@@ -1153,7 +1520,7 @@ export class AppController {
       userId: body.userId ?? actor?.userId,
     };
 
-    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType)) {
+    if (typeof body.testId === 'string' && (!body.prompt || !body.questionType || !body.payload)) {
       try {
         const ctx = await sendTo<{
           questionType: string;
@@ -1183,6 +1550,54 @@ export class AppController {
       enrichedPayload,
       this.buildMeta(headers, actor),
       RPC_TIMEOUTS.aiHint,
+    );
+
+    return formatSuccessResponse(requestId, result);
+  }
+
+  /**
+   * POST /v1/ai/chat (Integrasi Chatbot RAG -> Learning Service -> AI Chat Service)
+   * Otomatis melengkapi konteks soal dari learning-service jika Frontend mengirimkan testId
+   * tanpa quizContext, lalu meneruskannya ke ai-service ('ai.chat.generate').
+   */
+  @Post('ai/chat')
+  async aiGenerateChat(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+
+    let enrichedPayload: Record<string, unknown> = {
+      ...body,
+      userId: body.userId ?? actor?.userId,
+    };
+
+    if (typeof body.testId === 'string' && !body.quizContext) {
+      try {
+        const ctx = await sendTo<{
+          questionType: string;
+          prompt: string;
+          payload: Record<string, unknown> | null;
+        }>(
+          this.learningClient,
+          LEARNING_PATTERNS.INTERNAL_TEST_GET_HINT_CTX,
+          { testId: body.testId },
+          this.buildMeta(headers, actor),
+          RPC_TIMEOUTS.learningRead,
+        );
+        enrichedPayload = {
+          ...enrichedPayload,
+          quizContext: `Jenis: ${ctx.questionType}\nPertanyaan: ${ctx.prompt}\nPayload: ${JSON.stringify(ctx.payload ?? {})}`,
+        };
+      } catch {
+        // Jika testId tidak ditemukan di DB, tetap teruskan body apa adanya ke ai-service
+      }
+    }
+
+    const result = await sendTo<unknown>(
+      this.aiClient,
+      AI_PATTERNS.CHAT_GENERATE,
+      enrichedPayload,
+      this.buildMeta(headers, actor),
+      RPC_TIMEOUTS.aiAgent,
     );
 
     return formatSuccessResponse(requestId, result);
@@ -1251,10 +1666,10 @@ export class AppController {
     return formatSuccessResponse(requestId, submissionResult);
   }
 
-    /**
+  /**
    * GET /v1/progress/leaderboard
    *
-   * Mengambil leaderboard mingguan dari progress-service.
+   * Mengambil leaderboard berdasarkan total EXP dari progress-service.
    * Profil pengguna dilengkapi melalui user-service.
    */
   @Get('progress/leaderboard')
