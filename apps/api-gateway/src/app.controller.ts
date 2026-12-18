@@ -42,6 +42,7 @@ import {
   type LeaderboardResultDto,
   type ChallengeCatalogItemDto,
   type StudentProfileDto,
+  type OnboardResponse,
 } from '@kabiru/contracts';
 import {
   computeCurriculumProgress,
@@ -556,6 +557,31 @@ export class AppController {
     }
 
     return formatSuccessResponse(requestId, authResult);
+  }
+
+  @Put('auth/onboard')
+  async onboard(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    const actor = await this.resolveActor(headers, false);
+    const authResult = await sendTo<OnboardResponse>(
+      this.authClient,
+      AUTH_PATTERNS.ONBOARD,
+      { ...body, userId: actor?.userId },
+      this.buildMeta(headers),
+      RPC_TIMEOUTS.auth,
+    );
+
+    try {
+      await sendTo<unknown>(
+        this.userClient,
+        USER_PATTERNS.PROFILE_UPDATE,
+        authResult,
+        this.buildMeta(headers),
+        RPC_TIMEOUTS.user,
+      );
+    } catch (err) {
+      console.warn('[Gateway] Gagal sinkronisasi profil onboard:', err);
+    }
+    return formatSuccessResponse(getRequestId(headers), authResult);
   }
 
   // ==========================================
