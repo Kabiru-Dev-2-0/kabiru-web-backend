@@ -1,0 +1,1981 @@
+{
+  "info": {
+    "_postman_id": "kabiru-backend-v2-apidog-full-suite",
+    "name": "Kabiru Backend API v2.0 — Full E2E & RBAC Test Suite (Apidog Ready)",
+    "description": "Koleksi pengujian lengkap untuk seluruh 70 endpoint HTTP Kabiru API Gateway (+ /docs & /docs-json) beserta skenario negatif keamanan OWASP/RBAC. Dirancang untuk langsung di-import ke Apidog atau Postman.\n\nUrutan folder sudah chained otomatis: token & ID tersimpan di collection variables, dan data uji authoring/game dibersihkan kembali di akhir.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "host", "value": "http://localhost:3000" },
+    { "key": "baseUrl", "value": "http://localhost:3000/v1" },
+    { "key": "adminEmail", "value": "admin@kabiru.id" },
+    { "key": "teacherEmail", "value": "guru@kabiru.id" },
+    { "key": "devEmail", "value": "dev@kabiru.id" },
+    { "key": "studentEmail", "value": "siswa@kabiru.id" },
+    { "key": "seedPassword", "value": "password123" },
+    { "key": "adminToken", "value": "" },
+    { "key": "teacherToken", "value": "" },
+    { "key": "devToken", "value": "" },
+    { "key": "studentToken", "value": "" },
+    { "key": "adminUserId", "value": "" },
+    { "key": "teacherUserId", "value": "" },
+    { "key": "devUserId", "value": "" },
+    { "key": "studentUserId", "value": "" },
+    { "key": "registeredRefreshToken", "value": "" },
+    { "key": "registeredAccessToken", "value": "" },
+    { "key": "createdUserId", "value": "" },
+    { "key": "createdAssetId", "value": "" },
+    { "key": "createdSubjectId", "value": "" },
+    { "key": "createdTopicId", "value": "" },
+    { "key": "createdMaterialId", "value": "" },
+    { "key": "createdTestId", "value": "" },
+    { "key": "templateId", "value": "" },
+    { "key": "createdModuleId", "value": "" },
+    { "key": "createdVersionId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "00. Health & Swagger Docs",
+      "item": [
+        {
+          "name": "00.1 GET /docs (Swagger UI HTML)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{host}}/docs", "host": ["{{host}}"], "path": ["docs"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200/301/302', function () { pm.expect([200, 301, 302]).to.include(pm.response.code); });",
+                  "pm.test('Returns Swagger UI HTML', function () { pm.expect(pm.response.text()).to.include('Swagger'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.2 GET /docs-json (OpenAPI 3.0 Spec)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{host}}/docs-json", "host": ["{{host}}"], "path": ["docs-json"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test('Valid OpenAPI 3.x spec with >50 paths', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.openapi).to.match(/^3\\./);",
+                  "  pm.expect(Object.keys(json.paths || {}).length).to.be.above(50);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.3 GET /v1/health (Gateway & Learning Service)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test('Kabiru success envelope', function () { const j = pm.response.json(); pm.expect(j).to.have.property('data'); pm.expect(j).to.have.nested.property('meta.requestId'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.4 GET /v1/ai/health (AI Service Health)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/ai/health", "host": ["{{baseUrl}}"], "path": ["ai", "health"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test('Kabiru success envelope', function () { pm.expect(pm.response.json()).to.have.property('data'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "00.5 GET /v1/ai/ollama-status (Ollama Status)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/ai/ollama-status", "host": ["{{baseUrl}}"], "path": ["ai", "ollama-status"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 (online) or 503 (Ollama offline)', function () { pm.expect([200, 503]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01. Auth & MFA",
+      "item": [
+        {
+          "name": "01.1 GET /v1/auth/username-availability",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/username-availability?username=apidog_user_{{$timestamp}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "username-availability"],
+              "query": [{ "key": "username", "value": "apidog_user_{{$timestamp}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.test('Username available is true', function () { pm.expect(pm.response.json().data.available).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.2 POST /v1/auth/register (Student)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"apidog.student.{{$timestamp}}@kabiru.id\",\n  \"username\": \"apidog.student.{{$timestamp}}\",\n  \"password\": \"password123\",\n  \"schoolName\": \"SMA Negeri 1 Kabiru\",\n  \"educationLevel\": \"SMA\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.refreshToken) pm.collectionVariables.set('registeredRefreshToken', j.data.refreshToken);",
+                  "if (j?.data?.accessToken) pm.collectionVariables.set('registeredAccessToken', j.data.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.3 POST /v1/auth/login (Admin Seed)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin login success', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.accessToken) pm.collectionVariables.set('adminToken', j.data.accessToken);",
+                  "if (j?.data?.userId) pm.collectionVariables.set('adminUserId', j.data.userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.4 POST /v1/auth/login (Teacher Seed)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{teacherEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Teacher login success', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.accessToken) pm.collectionVariables.set('teacherToken', j.data.accessToken);",
+                  "if (j?.data?.userId) pm.collectionVariables.set('teacherUserId', j.data.userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.5 POST /v1/auth/login (Developer Seed)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{devEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Developer login success', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.accessToken) pm.collectionVariables.set('devToken', j.data.accessToken);",
+                  "if (j?.data?.userId) pm.collectionVariables.set('devUserId', j.data.userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.6 POST /v1/auth/login (Student Seed)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{studentEmail}}\",\n  \"password\": \"{{seedPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Student login success', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.accessToken) pm.collectionVariables.set('studentToken', j.data.accessToken);",
+                  "if (j?.data?.userId) pm.collectionVariables.set('studentUserId', j.data.userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.7 POST /v1/auth/refresh (Rotate Refresh Token)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{registeredRefreshToken}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/refresh", "host": ["{{baseUrl}}"], "path": ["auth", "refresh"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Token rotation success', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.refreshToken) pm.collectionVariables.set('registeredRefreshToken', j.data.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.8 POST /v1/auth/logout (Revoke Refresh Token)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{registeredRefreshToken}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/logout", "host": ["{{baseUrl}}"], "path": ["auth", "logout"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout success', function () { pm.expect([200, 201]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.9 POST /v1/auth/google (Negative: Invalid Code)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"invalid-google-auth-code\",\n  \"redirectUri\": \"postmessage\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/google", "host": ["{{baseUrl}}"], "path": ["auth", "google"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects invalid Google code (400/401/503)', function () { pm.expect([400, 401, 503]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.10 POST /v1/auth/activate (Negative: Invalid Token)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"invalid-activation-token\",\n  \"password\": \"PasswordBaru123!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/activate", "host": ["{{baseUrl}}"], "path": ["auth", "activate"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 AUTH_ACTIVATION_TOKEN_INVALID', function () {",
+                  "  pm.expect(pm.response.code).to.eql(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AUTH_ACTIVATION_TOKEN_INVALID');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.11 POST /v1/auth/mfa/verify (Negative: Invalid MFA Token)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mfaToken\": \"invalid.mfa.token\",\n  \"code\": \"123456\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/mfa/verify", "host": ["{{baseUrl}}"], "path": ["auth", "mfa", "verify"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 AUTH_INVALID_TOKEN', function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AUTH_INVALID_TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.12 POST /v1/auth/mfa/setup (Generate Secret & otpauthUrl)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/auth/mfa/setup", "host": ["{{baseUrl}}"], "path": ["auth", "mfa", "setup"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200/201 with otpauthUrl', function () {",
+                  "  pm.expect([200, 201]).to.include(pm.response.code);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.secret).to.be.a('string').and.not.empty;",
+                  "  pm.expect(d.otpauthUrl).to.include('otpauth://totp/');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.13 POST /v1/auth/mfa/enable (Negative: Wrong OTP)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"000000\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/mfa/enable", "host": ["{{baseUrl}}"], "path": ["auth", "mfa", "enable"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects wrong OTP (400/401)', function () {",
+                  "  pm.expect([400, 401]).to.include(pm.response.code);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AUTH_MFA_INVALID_CODE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01.14 POST /v1/auth/mfa/disable (Negative: Not Enabled)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{seedPassword}}\",\n  \"code\": \"000000\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/auth/mfa/disable", "host": ["{{baseUrl}}"], "path": ["auth", "mfa", "disable"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 AUTH_MFA_NOT_ENABLED', function () {",
+                  "  pm.expect(pm.response.code).to.eql(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('AUTH_MFA_NOT_ENABLED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Users, Profile & Admin Provisioning",
+      "item": [
+        {
+          "name": "02.1 GET /v1/users/me (Student Profile)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/me", "host": ["{{baseUrl}}"], "path": ["users", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.2 GET /v1/students/me/profile (Full Student Profile)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/students/me/profile", "host": ["{{baseUrl}}"], "path": ["students", "me", "profile"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 with exp, streak, challengesToday', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d).to.have.property('exp');",
+                  "  pm.expect(d).to.have.property('streak');",
+                  "  pm.expect(d).to.have.property('challengesToday');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.3 PATCH /v1/users/me/profile (Update Own Profile)",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Siswa Uji Coba\",\n  \"schoolName\": \"SMA Negeri 1 Kabiru\",\n  \"educationLevel\": \"SMA\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/users/me/profile", "host": ["{{baseUrl}}"], "path": ["users", "me", "profile"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.4 GET /v1/users?role=teacher (Admin List Users)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?role=teacher",
+              "host": ["{{baseUrl}}"],
+              "path": ["users"],
+              "query": [{ "key": "role", "value": "teacher" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 with array', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  pm.expect(pm.response.json().data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.5 POST /v1/users (Admin Create User via Activation Link)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"apidog.guru.{{$timestamp}}@kabiru.id\",\n  \"fullName\": \"Guru Uji Apidog\",\n  \"role\": \"teacher\",\n  \"schoolName\": \"SMA Negeri 1 Kabiru\",\n  \"educationLevel\": \"SMA\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 and activationRequired is true', function () {",
+                  "  pm.expect([200, 201]).to.include(pm.response.code);",
+                  "  const d = pm.response.json().data;",
+                  "  pm.expect(d.isActive).to.eql(false);",
+                  "  pm.expect(d.activationRequired).to.eql(true);",
+                  "  pm.collectionVariables.set('createdUserId', d.userId);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.6 GET /v1/users/:userId (Admin Get User Detail)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/{{createdUserId}}", "host": ["{{baseUrl}}"], "path": ["users", "{{createdUserId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.7 PATCH /v1/users/:userId/role (Admin Update Role)",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"developer\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/users/{{createdUserId}}/role", "host": ["{{baseUrl}}"], "path": ["users", "{{createdUserId}}", "role"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Role updated to developer', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  pm.expect(pm.response.json().data.role).to.eql('developer');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.8 POST /v1/users/:userId/resend-activation (Admin)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/{{createdUserId}}/resend-activation", "host": ["{{baseUrl}}"], "path": ["users", "{{createdUserId}}", "resend-activation"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Resend activation success', function () { pm.expect([200, 201]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02.9 POST /v1/users/:userId/mfa/reset (Admin)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/{{createdUserId}}/mfa/reset", "host": ["{{baseUrl}}"], "path": ["users", "{{createdUserId}}", "mfa", "reset"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Admin reset MFA success', function () { pm.expect([200, 201]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Learning — Authoring & Assets (Create & Update)",
+      "item": [
+        {
+          "name": "03.1 POST /v1/learning/assets (Upload 1x1 PNG Base64)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"kind\": \"image\",\n  \"fileName\": \"apidog-pixel.png\",\n  \"mimeType\": \"image/png\",\n  \"content\": \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\",\n  \"encoding\": \"base64\",\n  \"folder\": \"general\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/assets", "host": ["{{baseUrl}}"], "path": ["learning", "assets"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Asset uploaded', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdAssetId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.2 GET /v1/learning/assets/:assetId",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/assets/{{createdAssetId}}", "host": ["{{baseUrl}}"], "path": ["learning", "assets", "{{createdAssetId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.3 POST /v1/learning/subjects (Create Subject)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"educationLevelCode\": \"SMA\",\n  \"name\": \"Informatika Apidog Test {{$timestamp}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/subjects", "host": ["{{baseUrl}}"], "path": ["learning", "subjects"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Subject created', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdSubjectId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.4 PATCH /v1/learning/subjects/:subjectId",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Informatika Apidog Updated\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/subjects/{{createdSubjectId}}", "host": ["{{baseUrl}}"], "path": ["learning", "subjects", "{{createdSubjectId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Subject updated', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.5 POST /v1/learning/topics (Create Published Topic)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{createdSubjectId}}\",\n  \"number\": 1,\n  \"title\": \"Topik Uji Apidog\",\n  \"description\": \"Topik sementara untuk pengujian E2E Apidog\",\n  \"coverAssetId\": \"{{createdAssetId}}\",\n  \"status\": \"published\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/topics", "host": ["{{baseUrl}}"], "path": ["learning", "topics"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Topic created', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdTopicId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.6 PATCH /v1/learning/topics/:topicId",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Topik Uji Apidog (Updated)\",\n  \"status\": \"published\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/topics/{{createdTopicId}}", "host": ["{{baseUrl}}"], "path": ["learning", "topics", "{{createdTopicId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Topic updated', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.7 POST /v1/learning/materials (Create Published Material)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topicId\": \"{{createdTopicId}}\",\n  \"number\": 1,\n  \"title\": \"Materi Uji Apidog\",\n  \"description\": \"Materi pembelajaran uji E2E\",\n  \"learningOutcome\": \"Siswa memahami alur pengujian API\",\n  \"content\": \"# Materi Uji\\nKonten markdown untuk pengujian end-to-end.\",\n  \"summary\": \"Ringkasan materi uji.\",\n  \"coverAssetId\": \"{{createdAssetId}}\",\n  \"status\": \"published\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/materials", "host": ["{{baseUrl}}"], "path": ["learning", "materials"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Material created', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdMaterialId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.8 PATCH /v1/learning/materials/:materialId",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"summary\": \"Ringkasan materi uji (updated).\",\n  \"status\": \"published\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/materials/{{createdMaterialId}}", "host": ["{{baseUrl}}"], "path": ["learning", "materials", "{{createdMaterialId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Material updated', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.9 GET /v1/learning/materials/:materialId/authoring",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/materials/{{createdMaterialId}}/authoring", "host": ["{{baseUrl}}"], "path": ["learning", "materials", "{{createdMaterialId}}", "authoring"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Authoring detail returned', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.10 POST /v1/learning/tests (Create Published Quiz + Practice Hints)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"materialId\": \"{{createdMaterialId}}\",\n  \"number\": 1,\n  \"title\": \"Soal Uji Apidog\",\n  \"questionType\": \"multiple_choice\",\n  \"prompt\": \"Berapakah hasil dari 2 + 2?\",\n  \"points\": 100,\n  \"difficulty\": \"easy\",\n  \"bloomLevel\": \"understand\",\n  \"status\": \"published\",\n  \"payload\": {\n    \"options\": [\n      { \"key\": \"A\", \"text\": \"4\" },\n      { \"key\": \"B\", \"text\": \"5\" }\n    ]\n  },\n  \"answerKey\": { \"correctOption\": \"A\" },\n  \"hints\": [\n    { \"level\": 1, \"type\": \"pseudocode\", \"content\": \"Jumlahkan 2 dengan 2.\" }\n  ],\n  \"testCases\": [\n    { \"input\": \"2 2\", \"expectedOutput\": \"4\", \"weight\": 1, \"isHidden\": false }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/tests", "host": ["{{baseUrl}}"], "path": ["learning", "tests"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Test created', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdTestId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03.11 PATCH /v1/learning/tests/:testId",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Soal Uji Apidog (Updated)\",\n  \"status\": \"published\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/tests/{{createdTestId}}", "host": ["{{baseUrl}}"], "path": ["learning", "tests", "{{createdTestId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Test updated', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04. Learning — Student Read, Progress, Practice & Quiz Submit",
+      "item": [
+        {
+          "name": "04.1 GET /v1/learning/education-levels",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/education-levels", "host": ["{{baseUrl}}"], "path": ["learning", "education-levels"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 with levels array', function () { pm.expect(pm.response.code).to.eql(200); pm.expect(pm.response.json().data).to.be.an('array').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.2 GET /v1/learning/subjects?level=SMA (With Student Progress)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/subjects?level=SMA",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "subjects"],
+              "query": [{ "key": "level", "value": "SMA" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Subjects include progress { finished, total }', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const items = pm.response.json().data;",
+                  "  pm.expect(items[0]).to.have.nested.property('progress.finished');",
+                  "  pm.expect(items[0]).to.have.nested.property('progress.total');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.3 GET /v1/learning/curricula?level=SMA (Deprecated Alias)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/curricula?level=SMA",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "curricula"],
+              "query": [{ "key": "level", "value": "SMA" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.4 GET /v1/learning/topics?level=SMA&subjectId={{createdSubjectId}}",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/topics?level=SMA&subjectId={{createdSubjectId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "topics"],
+              "query": [
+                { "key": "level", "value": "SMA" },
+                { "key": "subjectId", "value": "{{createdSubjectId}}" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Topics include item progress & meta.progress.subject', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const j = pm.response.json();",
+                  "  pm.expect(j.data[0]).to.have.nested.property('progress.total');",
+                  "  pm.expect(j).to.have.nested.property('meta.progress.subject.total');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.5 GET /v1/learning/materials?topicId={{createdTopicId}} (Before Submit)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/materials?topicId={{createdTopicId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "materials"],
+              "query": [{ "key": "topicId", "value": "{{createdTopicId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Materials include progress & meta.progress.topic', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const j = pm.response.json();",
+                  "  pm.expect(j.data[0]).to.have.nested.property('progress.total');",
+                  "  pm.expect(j).to.have.nested.property('meta.progress.topic.total');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.6 GET /v1/learning/materials?hasPractice=true&level=SMA",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/materials?hasPractice=true&level=SMA",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "materials"],
+              "query": [
+                { "key": "hasPractice", "value": "true" },
+                { "key": "level", "value": "SMA" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Practice filter works without topicId', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  pm.expect(pm.response.json().data).to.be.an('array').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.7 GET /v1/learning/materials/:materialId (No AnswerKey Leak)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/materials/{{createdMaterialId}}", "host": ["{{baseUrl}}"], "path": ["learning", "materials", "{{createdMaterialId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and answerKey is NOT leaked', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  pm.expect(pm.response.text()).to.not.include('answerKey');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.8 GET /v1/learning/materials/:materialId/practices",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/materials/{{createdMaterialId}}/practices", "host": ["{{baseUrl}}"], "path": ["learning", "materials", "{{createdMaterialId}}", "practices"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "04.9 GET /v1/learning/materials/:materialId/quizzes",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/materials/{{createdMaterialId}}/quizzes", "host": ["{{baseUrl}}"], "path": ["learning", "materials", "{{createdMaterialId}}", "quizzes"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "04.10 GET /v1/learning/tests/:testId",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/tests/{{createdTestId}}", "host": ["{{baseUrl}}"], "path": ["learning", "tests", "{{createdTestId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "04.11 GET /v1/learning/tests/:testId/hints/1",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/tests/{{createdTestId}}/hints/1", "host": ["{{baseUrl}}"], "path": ["learning", "tests", "{{createdTestId}}", "hints", "1"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "04.12 POST /v1/learning/quizzes/:testId/submit (Server-Side Grading)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedOption\": \"A\",\n  \"durationSeconds\": 25,\n  \"hintsUsed\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/quizzes/{{createdTestId}}/submit", "host": ["{{baseUrl}}"], "path": ["learning", "quizzes", "{{createdTestId}}", "submit"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Quiz graded and passed', function () {",
+                  "  pm.expect([200, 201]).to.include(pm.response.code);",
+                  "  pm.expect(pm.response.json().data.passed).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.13 GET /v1/learning/materials?topicId={{createdTopicId}} (Verify Progress Incremented)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/materials?topicId={{createdTopicId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "materials"],
+              "query": [{ "key": "topicId", "value": "{{createdTopicId}}" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Material & topic progress incremented after submit', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const j = pm.response.json();",
+                  "  pm.expect(j.data[0].progress.finished).to.be.at.least(1);",
+                  "  pm.expect(j.meta.progress.topic.finished).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.14 GET /v1/learning/challenges?level=SMA (With Student Progress)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/learning/challenges?level=SMA",
+              "host": ["{{baseUrl}}"],
+              "path": ["learning", "challenges"],
+              "query": [{ "key": "level", "value": "SMA" }]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 and items have progress', function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "  const items = pm.response.json().data;",
+                  "  pm.expect(items).to.be.an('array');",
+                  "  if (items.length > 0) pm.expect(items[0]).to.have.property('progress');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04.15 GET /v1/learning/badges",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/badges", "host": ["{{baseUrl}}"], "path": ["learning", "badges"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Game Module Studio & Player",
+      "item": [
+        {
+          "name": "05.1 GET /v1/game/templates",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/templates", "host": ["{{baseUrl}}"], "path": ["game", "templates"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Templates loaded', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.[0]?.id) pm.collectionVariables.set('templateId', j.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.2 GET /v1/game/templates/:templateId",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/templates/{{templateId}}", "host": ["{{baseUrl}}"], "path": ["game", "templates", "{{templateId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.3 GET /v1/game/modules",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/game/modules?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["game", "modules"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "20" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.4 POST /v1/game/modules (Create Module)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Modul Uji Apidog {{$timestamp}}\",\n  \"description\": \"Modul game sementara untuk E2E Apidog\",\n  \"source\": \"template\",\n  \"templateId\": \"{{templateId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/game/modules", "host": ["{{baseUrl}}"], "path": ["game", "modules"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Game module created', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdModuleId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.5 GET /v1/game/modules/:moduleId",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/modules/{{createdModuleId}}", "host": ["{{baseUrl}}"], "path": ["game", "modules", "{{createdModuleId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.6 PATCH /v1/game/modules/:moduleId",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Deskripsi diperbarui oleh Apidog E2E\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/game/modules/{{createdModuleId}}", "host": ["{{baseUrl}}"], "path": ["game", "modules", "{{createdModuleId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.7 POST /v1/game/modules/:moduleId/versions (Create Draft Version)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"1.1.0\",\n  \"config\": {}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/game/modules/{{createdModuleId}}/versions", "host": ["{{baseUrl}}"], "path": ["game", "modules", "{{createdModuleId}}", "versions"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Draft version created', function () { pm.expect([200, 201]).to.include(pm.response.code); });",
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('createdVersionId', j.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05.8 GET /v1/game/versions/:versionId",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/versions/{{createdVersionId}}", "host": ["{{baseUrl}}"], "path": ["game", "versions", "{{createdVersionId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.9 PATCH /v1/game/versions/:versionId/config",
+          "request": {
+            "method": "PATCH",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"config\": {\n    \"title\": \"Apidog Config Test\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/game/versions/{{createdVersionId}}/config", "host": ["{{baseUrl}}"], "path": ["game", "versions", "{{createdVersionId}}", "config"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Config updated', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.10 PUT /v1/game/versions/:versionId/files (Developer Role)",
+          "request": {
+            "method": "PUT",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{devToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"files\": [\n    {\n      \"relativePath\": \"index.html\",\n      \"content\": \"<!doctype html><html><body><h1>Kabiru Apidog Test</h1></body></html>\",\n      \"encoding\": \"utf8\",\n      \"mimeType\": \"text/html\",\n      \"isEntrypoint\": true\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/game/versions/{{createdVersionId}}/files", "host": ["{{baseUrl}}"], "path": ["game", "versions", "{{createdVersionId}}", "files"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Files saved', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.11 POST /v1/game/versions/:versionId/reset-template-files",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/versions/{{createdVersionId}}/reset-template-files", "host": ["{{baseUrl}}"], "path": ["game", "versions", "{{createdVersionId}}", "reset-template-files"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Reset template files success', function () { pm.expect([200, 201]).to.include(pm.response.code); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.12 POST /v1/game/versions/:versionId/publish",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"maxScore\": 100\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/game/versions/{{createdVersionId}}/publish", "host": ["{{baseUrl}}"], "path": ["game", "versions", "{{createdVersionId}}", "publish"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Version published', function () { pm.expect([200, 201]).to.include(pm.response.code); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.13 GET /v1/game/player/:versionId (Runtime Player)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/player/{{createdVersionId}}", "host": ["{{baseUrl}}"], "path": ["game", "player", "{{createdVersionId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Player bundle returned', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "05.14 DELETE /v1/game/modules/:moduleId (Cleanup)",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/game/modules/{{createdModuleId}}", "host": ["{{baseUrl}}"], "path": ["game", "modules", "{{createdModuleId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Game module cleaned up', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Progress & Gamification",
+      "item": [
+        {
+          "name": "06.1 POST /v1/progress/submissions (Game Score Submission)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testId\": \"{{createdTestId}}\",\n  \"rawScore\": 90,\n  \"rawMax\": 100,\n  \"unit\": \"points\",\n  \"durationSeconds\": 40,\n  \"hintsUsed\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/progress/submissions", "host": ["{{baseUrl}}"], "path": ["progress", "submissions"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Submission recorded', function () { pm.expect([200, 201]).to.include(pm.response.code); });"] }
+            }
+          ]
+        },
+        {
+          "name": "06.2 GET /v1/progress/leaderboard?page=1&limit=10",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/progress/leaderboard?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["progress", "leaderboard"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Leaderboard returned', function () { pm.expect(pm.response.code).to.eql(200); pm.expect(pm.response.json().data).to.be.an('array'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07. AI Service (Requires Ollama / Gemini Key)",
+      "item": [
+        {
+          "name": "07.1 POST /v1/ai/generate",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prompt\": \"Sebutkan 1 kalimat definisi algoritma.\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/ai/generate", "host": ["{{baseUrl}}"], "path": ["ai", "generate"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('200/201 if Ollama online, 500/503/504 if offline', function () { pm.expect([200, 201, 500, 503, 504]).to.include(pm.response.code); });"] }
+            }
+          ]
+        },
+        {
+          "name": "07.2 POST /v1/ai/submit (AI Code Assessment)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testId\": \"{{createdTestId}}\",\n  \"soal\": \"Cetak hasil 2 + 2\",\n  \"expectedOutput\": \"4\",\n  \"studentCode\": \"print(2 + 2)\",\n  \"hintUsage\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/ai/submit", "host": ["{{baseUrl}}"], "path": ["ai", "submit"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('200/201 if Ollama online, 500/503/504 if offline', function () { pm.expect([200, 201, 500, 503, 504]).to.include(pm.response.code); });"] }
+            }
+          ]
+        },
+        {
+          "name": "07.3 POST /v1/ai/hints (Gemini Layered Hint)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testId\": \"{{createdTestId}}\",\n  \"hintLevel\": 1,\n  \"studentResponse\": \"print(2 + 1)\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/ai/hints", "host": ["{{baseUrl}}"], "path": ["ai", "hints"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('200/201 if Gemini configured, 500/503/504 if offline', function () { pm.expect([200, 201, 500, 503, 504]).to.include(pm.response.code); });"] }
+            }
+          ]
+        },
+        {
+          "name": "07.4 POST /v1/ai/chat (RAG Chatbot)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"testId\": \"{{createdTestId}}\",\n  \"message\": \"Bagaimana cara menjumlahkan dua angka di Python?\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/ai/chat", "host": ["{{baseUrl}}"], "path": ["ai", "chat"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('200/201 if AI configured, 500/503/504 if offline', function () { pm.expect([200, 201, 500, 503, 504]).to.include(pm.response.code); });"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08. Cleanup Learning Test Data",
+      "item": [
+        {
+          "name": "08.1 DELETE /v1/learning/tests/:testId",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/tests/{{createdTestId}}", "host": ["{{baseUrl}}"], "path": ["learning", "tests", "{{createdTestId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Test deleted', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "08.2 DELETE /v1/learning/materials/:materialId",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/materials/{{createdMaterialId}}", "host": ["{{baseUrl}}"], "path": ["learning", "materials", "{{createdMaterialId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Material deleted', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "08.3 DELETE /v1/learning/topics/:topicId",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/topics/{{createdTopicId}}", "host": ["{{baseUrl}}"], "path": ["learning", "topics", "{{createdTopicId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Topic deleted', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        },
+        {
+          "name": "08.4 DELETE /v1/learning/subjects/:subjectId",
+          "request": {
+            "method": "DELETE",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{teacherToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/learning/subjects/{{createdSubjectId}}", "host": ["{{baseUrl}}"], "path": ["learning", "subjects", "{{createdSubjectId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Subject deleted', function () { pm.expect(pm.response.code).to.eql(200); });"] }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "09. Security & RBAC Negative Cases (OWASP)",
+      "item": [
+        {
+          "name": "09.1 [401] GET /v1/users/me Without Token",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users/me", "host": ["{{baseUrl}}"], "path": ["users", "me"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Returns 401 UNAUTHENTICATED', function () { pm.expect(pm.response.code).to.eql(401); });"] }
+            }
+          ]
+        },
+        {
+          "name": "09.2 [403] GET /v1/users as Student (Admin Only)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/users", "host": ["{{baseUrl}}"], "path": ["users"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Returns 403 FORBIDDEN', function () { pm.expect(pm.response.code).to.eql(403); pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'); });"] }
+            }
+          ]
+        },
+        {
+          "name": "09.3 [403] GET /v1/students/me/profile as Admin (Student Only)",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/students/me/profile", "host": ["{{baseUrl}}"], "path": ["students", "me", "profile"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Returns 403 FORBIDDEN', function () { pm.expect(pm.response.code).to.eql(403); pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'); });"] }
+            }
+          ]
+        },
+        {
+          "name": "09.4 [403] POST /v1/learning/subjects as Student (Authoring Only)",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{studentToken}}", "type": "string" }] },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"educationLevelCode\": \"SMA\",\n  \"name\": \"Unauthorized Subject\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/subjects", "host": ["{{baseUrl}}"], "path": ["learning", "subjects"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Returns 403 FORBIDDEN', function () { pm.expect(pm.response.code).to.eql(403); pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'); });"] }
+            }
+          ]
+        },
+        {
+          "name": "09.5 [401] GET /v1/progress/leaderboard Without Token",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/progress/leaderboard", "host": ["{{baseUrl}}"], "path": ["progress", "leaderboard"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Returns 401 UNAUTHENTICATED', function () { pm.expect(pm.response.code).to.eql(401); });"] }
+            }
+          ]
+        },
+        {
+          "name": "09.6 [401] POST /v1/learning/quizzes/:testId/submit Without Token",
+          "request": {
+            "method": "POST",
+            "auth": { "type": "noauth" },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"selectedOption\": \"A\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/learning/quizzes/00000000-0000-4000-8000-000000000001/submit", "host": ["{{baseUrl}}"], "path": ["learning", "quizzes", "00000000-0000-4000-8000-000000000001", "submit"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": { "type": "text/javascript", "exec": ["pm.test('Returns 401 UNAUTHENTICATED', function () { pm.expect(pm.response.code).to.eql(401); });"] }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
