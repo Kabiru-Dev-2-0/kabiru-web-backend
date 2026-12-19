@@ -128,6 +128,183 @@ async function main() {
     },
   });
 
+  const MATERIAL_CONTENTS = {
+    array: `# Pengenalan Array & Kompleksitas Waktu
+
+## Apa itu Array?
+Bayangkan sebuah **rak sepatu bernomor** yang tersusun rapi secara berurutan. Setiap rak menyimpan satu jenis barang, dan kamu bisa langsung mengambil sepatu di rak nomor berapa pun tanpa harus membuka rak lain satu per satu.
+
+Di pemrograman, struktur seperti ini disebut **Array**: kumpulan data sejenis yang disimpan secara *kontigu* (berdampingan) di dalam memori. Di Python, konsep array paling sering direpresentasikan menggunakan **list** karena fleksibel dan mudah digunakan.
+
+> **Inti Konsep:** Indeks array selalu dimulai dari \`0\`, bukan \`1\`. Jadi elemen pertama berada di indeks \`0\`, dan elemen terakhir pada array sepanjang \`n\` berada di indeks \`n - 1\`.
+
+---
+
+## Mengakses & Mengubah Elemen Array
+Karena letak setiap elemen berurutan di memori, komputer bisa langsung melompat ke indeks tujuan dalam **1 langkah** (\`O(1)\`).
+
+\`\`\`python
+suhu_harian = [30, 32, 29, 31, 28]
+
+# Akses langsung lewat indeks -> O(1)
+print("Hari ke-1:", suhu_harian[0])   # 30
+print("Hari ke-3:", suhu_harian[2])   # 29
+
+# Mengubah elemen pada indeks tertentu -> O(1)
+suhu_harian[2] = 27
+print("Setelah diubah:", suhu_harian) # [30, 32, 27, 31, 28]
+\`\`\`
+
+### Menelusuri Seluruh Isi Array (Linear Scan)
+Jika kita belum tahu di indeks mana suatu nilai berada, kita harus mengecek elemen satu per satu dari awal hingga akhir. Proses ini membutuhkan waktu sebanding dengan jumlah data (\`O(n)\`).
+
+\`\`\`python
+def cari_nilai_tertinggi(daftar_nilai):
+    tertinggi = daftar_nilai[0]
+    for nilai in daftar_nilai:
+        if nilai > tertinggi:
+            tertinggi = nilai
+    return tertinggi
+
+nilai_ulangan = [78, 92, 85, 67, 90]
+print("Nilai tertinggi:", cari_nilai_tertinggi(nilai_ulangan))
+\`\`\`
+
+Output:
+\`\`\`text
+Nilai tertinggi: 92
+\`\`\`
+
+---
+
+## Perbandingan Kompleksitas Waktu (Notasi Big-O)
+
+| Operasi | Kompleksitas Waktu | Penjelasan Singkat |
+| --- | --- | --- |
+| Akses via indeks (\`arr[i]\`) | \`O(1)\` | Langsung menuju alamat memori tanpa perulangan |
+| Update via indeks (\`arr[i] = x\`) | \`O(1)\` | Menimpa nilai pada posisi yang sudah diketahui |
+| Pencarian linear (\`Linear Search\`) | \`O(n)\` | Memeriksa elemen satu per satu dari indeks \`0\` |
+| Sisip/hapus di tengah array | \`O(n)\` | Elemen di sebelah kanan harus digeser |
+
+## Kapan Sebaiknya Menggunakan Array?
+1. Jumlah data relatif terukur dan sering dibaca berdasarkan posisi/indeks.
+2. Membutuhkan iterasi berurutan yang cepat (ramah terhadap *CPU cache*).
+3. Tidak terlalu sering menyisipkan atau menghapus elemen di bagian awal/tengah.
+
+## Latihan Berpikir
+Coba bayangkan kamu punya array berisi **1.000.000 nilai ujian**:
+- Berapa kira-kira langkah yang dibutuhkan untuk membaca nilai pada indeks ke-\`500000\`?
+- Bagaimana jika kamu diminta mencari apakah ada siswa dengan nilai \`100\` pada array yang **belum terurut**? Bandingkan jumlah langkah keduanya!
+`,
+    binarySearch: `# Pencarian Biner (Binary Search)
+
+## Dua Cara Mencari Data
+Bayangkan kamu sedang mencari kata **"Komputasi"** di dalam kamus tebal yang sudah disusun sesuai abjad. Kamu pasti tidak membacanya dari halaman pertama satu per satu, kan?
+
+Kamu akan langsung membuka bagian **tengah** kamus:
+- Jika kata yang muncul terlalu awal secara abjad, kamu cari ke **bagian kanan**.
+- Jika terlalu jauh, kamu cari ke **bagian kiri**.
+
+Cara cerdas inilah yang disebut **Binary Search** (*Pencarian Biner*) — strategi *divide-and-conquer* yang memangkas ruang pencarian menjadi setengah di setiap langkah.
+
+> **Syarat Mutlak:** Data **harus sudah terurut** terlebih dahulu (dari kecil ke besar, atau sebaliknya). Jika data masih acak, gunakan *Linear Search* atau urutkan datanya dulu.
+
+---
+
+## Langkah Kerja Algoritma
+1. Tentukan batas \`kiri = 0\` dan \`kanan = len(daftar) - 1\`.
+2. Selama \`kiri <= kanan\`, hitung posisi tengah: \`tengah = (kiri + kanan) // 2\`.
+3. Bandingkan \`daftar[tengah]\` dengan \`target\`:
+   - Jika **sama**, kembalikan indeks \`tengah\`.
+   - Jika \`daftar[tengah] < target\`, geser \`kiri = tengah + 1\`.
+   - Jika \`daftar[tengah] > target\`, geser \`kanan = tengah - 1\`.
+4. Jika loop selesai tanpa hasil, kembalikan \`-1\` (tidak ditemukan).
+
+## Implementasi di Python
+
+\`\`\`python
+def cari_binary(daftar, target):
+    kiri = 0
+    kanan = len(daftar) - 1
+
+    while kiri <= kanan:
+        tengah = (kiri + kanan) // 2
+        if daftar[tengah] == target:
+            return tengah
+        elif daftar[tengah] < target:
+            kiri = tengah + 1
+        else:
+            kanan = tengah - 1
+
+    return -1
+
+nomor_urut = [3, 8, 15, 22, 34, 50, 61]
+hasil = cari_binary(nomor_urut, 34)
+print(f"Angka 34 ditemukan pada indeks: {hasil}")
+\`\`\`
+
+Output:
+\`\`\`text
+Angka 34 ditemukan pada indeks: 4
+\`\`\`
+
+---
+
+## Linear Search vs Binary Search
+
+| Aspek | Linear Search | Binary Search |
+| --- | --- | --- |
+| Syarat data | Boleh acak | **Wajib sudah terurut** |
+| Kompleksitas terburuk | \`O(n)\` | \`O(log n)\` |
+| Maks. langkah untuk 1.000 data | 1.000 langkah | ~10 langkah |
+| Maks. langkah untuk 1.000.000 data | 1.000.000 langkah | ~20 langkah |
+
+## Latihan Berpikir
+Jika daftar \`nomor_urut\` di atas justru diurutkan dari **besar ke kecil** (*descending*, misalnya \`[61, 50, 34, 22, 15, 8, 3]\`), bagian kondisi mana pada fungsi \`cari_binary\` yang harus dibalik agar tetap menemukan indeks yang benar?
+`,
+    hashTable: `# Optimasi Pencarian dengan Hash Table
+
+## Kenapa Membutuhkan Hash Table?
+Pada array biasa, mencari elemen berdasarkan *nilai* membutuhkan waktu \`O(n)\` (atau \`O(log n)\` jika sudah terurut). **Hash Table** memungkinkan pencarian, penyisipan, dan penghapusan data rata-rata dalam waktu konstan **\`O(1)\`** menggunakan pasangan *key-value*.
+
+Di Python, Hash Table tersedia secara bawaan melalui tipe data **\`dict\`** (*dictionary*) dan **\`set\`**.
+
+> **Catatan:** Performa \`O(1)\` adalah kasus rata-rata (*average case*). Jika terjadi banyak tabrakan hash (*hash collision*), waktu pencarian bisa menurun ke \`O(n)\`.
+
+---
+
+## Contoh Penerapan di Python
+
+\`\`\`python
+# Menyimpan nilai siswa berdasarkan NISN -> pencarian O(1)
+nilai_siswa = {
+    "001234": 92,
+    "001235": 85,
+    "001236": 98,
+}
+
+nisn_dicari = "001235"
+if nisn_dicari in nilai_siswa:
+    print(f"Nilai {nisn_dicari}: {nilai_siswa[nisn_dicari]}")
+\`\`\`
+
+### Strategi Menangani Collision
+1. **Separate Chaining:** Menyimpan beberapa entri yang memiliki indeks hash sama ke dalam sebuah *linked list* atau *bucket*.
+2. **Open Addressing:** Mencari slot kosong berikutnya di dalam tabel (misalnya *Linear Probing* atau *Quadratic Probing*).
+
+## Ringkasan Kompleksitas
+
+| Operasi | Rata-rata | Terburuk (Banyak Collision) |
+| --- | --- | --- |
+| Lookup (\`dict[key]\`) | \`O(1)\` | \`O(n)\` |
+| Insert (\`dict[key] = val\`) | \`O(1)\` | \`O(n)\` |
+| Delete (\`del dict[key]\`) | \`O(1)\` | \`O(n)\` |
+
+## Latihan Berpikir
+Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* pada \`dict\` di Python, sedangkan \`str\`, \`int\`, dan \`tuple\` bisa?
+`,
+  } as const;
+
   await prisma.material.upsert({
     where: { id: SEED_IDS.materialPub1 },
     update: {
@@ -137,7 +314,7 @@ async function main() {
       description: 'Memahami indeks memori dan notasi Big-O dasar.',
       learningOutcome: 'Siswa mampu membedakan akses O(1) dan pencarian linear O(n).',
       summary: 'Array menyimpan elemen bertipe sama secara berurutan.',
-      content: '# Pengenalan Array\n\nArray menyimpan data secara kontigu di memori...',
+      content: MATERIAL_CONTENTS.array,
       status: ContentStatus.PUBLISHED,
       deletedAt: null,
     },
@@ -149,7 +326,7 @@ async function main() {
       description: 'Memahami indeks memori dan notasi Big-O dasar.',
       learningOutcome: 'Siswa mampu membedakan akses O(1) dan pencarian linear O(n).',
       summary: 'Array menyimpan elemen bertipe sama secara berurutan.',
-      content: '# Pengenalan Array\n\nArray menyimpan data secara kontigu di memori...',
+      content: MATERIAL_CONTENTS.array,
       status: ContentStatus.PUBLISHED,
     },
   });
@@ -163,7 +340,7 @@ async function main() {
       description: 'Strategi divide-and-conquer pada data terurut.',
       learningOutcome: 'Siswa mampu menelusuri langkah Binary Search secara mandiri.',
       summary: 'Binary Search memangkas ruang pencarian menjadi setengah di tiap langkah.',
-      content: '# Binary Search\n\nSyarat utama Binary Search adalah elemen sudah terurut...',
+      content: MATERIAL_CONTENTS.binarySearch,
       status: ContentStatus.PUBLISHED,
       deletedAt: null,
     },
@@ -175,7 +352,7 @@ async function main() {
       description: 'Strategi divide-and-conquer pada data terurut.',
       learningOutcome: 'Siswa mampu menelusuri langkah Binary Search secara mandiri.',
       summary: 'Binary Search memangkas ruang pencarian menjadi setengah di tiap langkah.',
-      content: '# Binary Search\n\nSyarat utama Binary Search adalah elemen sudah terurut...',
+      content: MATERIAL_CONTENTS.binarySearch,
       status: ContentStatus.PUBLISHED,
     },
   });
@@ -187,7 +364,7 @@ async function main() {
       number: 3,
       title: 'Optimasi Hash Table (Draft Guru)',
       description: 'Belum siap ditampilkan ke siswa.',
-      content: '# Draft Hash Table\n\nMasih dalam tahap penyuntingan...',
+      content: MATERIAL_CONTENTS.hashTable,
       status: ContentStatus.DRAFT,
       deletedAt: null,
     },
@@ -197,7 +374,7 @@ async function main() {
       number: 3,
       title: 'Optimasi Hash Table (Draft Guru)',
       description: 'Belum siap ditampilkan ke siswa.',
-      content: '# Draft Hash Table\n\nMasih dalam tahap penyuntingan...',
+      content: MATERIAL_CONTENTS.hashTable,
       status: ContentStatus.DRAFT,
     },
   });
