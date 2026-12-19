@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kabiru Quiz — Multi-Select</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="game-container">
+      <header class="game-header">
+        <span class="badge">Pilihan Jamak</span>
+        <span id="score-display" class="score-pill">Skor: 0</span>
+      </header>
+
+      <section class="card">
+        <h1 id="question-text" class="question">Memuat pertanyaan...</h1>
+        <p id="selection-count" class="helper-text">Pilih semua jawaban yang benar (dipilih: 0).</p>
+        <div id="options-list" class="options-grid" role="group" aria-label="Pilihan jawaban jamak"></div>
+        <div id="feedback-text" class="feedback" hidden></div>
+        <button id="submit-btn" type="button" class="btn-primary" disabled>Kirim Pilihan</button>
+      </section>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

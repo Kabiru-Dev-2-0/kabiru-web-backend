@@ -7,6 +7,7 @@ export const GAME_PATTERNS = {
   MODULE_LIST: 'game.module.list',
   MODULE_GET_DETAIL: 'game.module.getDetail',
   MODULE_CREATE: 'game.module.create',
+  MODULE_DUPLICATE: 'game.module.duplicate',
   MODULE_UPDATE: 'game.module.update',
   MODULE_DELETE: 'game.module.delete',
 

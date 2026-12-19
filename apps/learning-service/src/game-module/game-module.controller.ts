@@ -3,6 +3,7 @@ import { MessagePattern, Payload } from '@nestjs/microservices';
 import {
   CreateGameModuleSchema,
   CreateGameVersionDraftSchema,
+  DuplicateGameModuleSchema,
   GAME_PATTERNS,
   GameModuleIdParamSchema,
   GameTemplateIdParamSchema,
@@ -69,6 +70,13 @@ export class GameModuleController {
     const data = validateRpcData(CreateGameModuleSchema, payload);
     const actor = extractActor(payload);
     return this.gameModuleService.createModule(data, actor);
+  }
+
+  @MessagePattern(GAME_PATTERNS.MODULE_DUPLICATE)
+  duplicateModule(@Payload() payload: unknown): Promise<GameModuleDetailDto> {
+    const data = validateRpcData(DuplicateGameModuleSchema, payload);
+    const actor = extractActor(payload);
+    return this.gameModuleService.duplicateModule(data, actor);
   }
 
   @MessagePattern(GAME_PATTERNS.MODULE_UPDATE)

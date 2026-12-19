@@ -469,4 +469,228 @@ describe('GameModuleService (v1.1.0)', () => {
       'games/kuis-cpu/1.0.0/script.js',
     ]);
   });
+
+  it('scope=published: menampilkan modul PUBLISHED lintas guru sebagai Read-Only (isOwner=false) tanpa membocorkan versi DRAFT', async () => {
+    const prismaMock = {
+      gameModule: {
+        findMany: async () => [
+          {
+            id: 'mod-guru-a',
+            slug: 'kuis-guru-a',
+            name: 'Kuis Guru A',
+            description: null,
+            source: ModuleSource.TEMPLATE,
+            templateId: 'multiple_choice',
+            status: ModuleStatus.ACTIVE,
+            createdBy: 'teacher-a',
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            template: { name: 'Multiple Choice' },
+            versions: [
+              { id: 'ver-draft-secret', version: '1.1.0', status: VersionStatus.DRAFT },
+              { id: 'ver-pub-1', version: '1.0.0', status: VersionStatus.PUBLISHED },
+            ],
+          },
+        ],
+        count: async () => 1,
+      },
+    } as unknown as PrismaService;
+
+    const service = new GameModuleService(
+      prismaMock,
+      {} as unknown as AssetService,
+      {} as unknown as R2StorageService,
+    );
+
+    const res = await service.listModules(
+      { scope: 'published', page: 1, limit: 20 },
+      { userId: 'teacher-b', role: 'teacher' },
+    );
+
+    assert.equal(res.items.length, 1);
+    assert.equal(res.items[0]?.isOwner, false);
+    assert.equal(res.items[0]?.latestVersionId, 'ver-pub-1');
+    assert.equal(res.items[0]?.latestVersionStatus, 'published');
+  });
+
+  it('Ownership Hardening (OWASP A01): menolak Developer B mengubah/menghapus DRAFT milik Developer A dengan 403 FORBIDDEN', async () => {
+    const prismaMock = {
+      gameModule: {
+        findFirst: async () => ({
+          id: 'mod-dev-a',
+          createdBy: 'dev-a',
+          deletedAt: null,
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new GameModuleService(
+      prismaMock,
+      {} as unknown as AssetService,
+      {} as unknown as R2StorageService,
+    );
+
+    await assert.rejects(
+      async () => {
+        await service.deleteModule(
+          { moduleId: 'mod-dev-a' },
+          { userId: 'dev-b', role: 'developer' },
+        );
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof RpcException);
+        const payload = err.getError() as { code?: string; httpStatus?: number };
+        assert.equal(payload.code, 'FORBIDDEN');
+        assert.equal(payload.httpStatus, 403);
+        return true;
+      },
+    );
+  });
+
+  it('Clone-on-Modify: Guru B dapat menduplikasi modul PUBLISHED milik Guru A menjadi DRAFT baru miliknya dengan file terisolasi', async () => {
+    const uploadedPaths: string[] = [];
+    let createdOwner: string | null = null;
+
+    const prismaMock = {
+      gameModule: {
+        findFirst: async () => ({
+          id: 'mod-guru-a',
+          slug: 'kuis-guru-a',
+          name: 'Kuis Array Guru A',
+          description: 'Deskripsi asli',
+          source: ModuleSource.TEMPLATE,
+          templateId: 'multiple_choice',
+          status: ModuleStatus.ACTIVE,
+          createdBy: 'teacher-a',
+          deletedAt: null,
+          template: { id: 'multiple_choice', name: 'Multiple Choice', starterFiles: null },
+          versions: [
+            {
+              id: 'ver-pub-a',
+              version: '1.0.0',
+              status: VersionStatus.PUBLISHED,
+              config: { content: { question: 'Soal asli Guru A' } },
+              manifest: { max_score: 100, custom_result_screen: false },
+              files: [
+                {
+                  relativePath: 'index.html',
+                  isEntrypoint: true,
+                  asset: { mimeType: 'text/html', storagePath: 'games/kuis-guru-a/1.0.0/index.html' },
+                },
+                {
+                  relativePath: 'style.css',
+                  isEntrypoint: false,
+                  asset: { mimeType: 'text/css', storagePath: 'games/kuis-guru-a/1.0.0/style.css' },
+                },
+                {
+                  relativePath: 'script.js',
+                  isEntrypoint: false,
+                  asset: { mimeType: 'application/javascript', storagePath: 'games/kuis-guru-a/1.0.0/script.js' },
+                },
+              ],
+            },
+          ],
+        }),
+        findUnique: async () => null,
+        create: async (args: { data: { name: string; slug: string; createdBy: string } }) => {
+          createdOwner = args.data.createdBy;
+          return {
+            id: 'mod-fork-b',
+            slug: args.data.slug,
+            name: args.data.name,
+            description: 'Deskripsi asli',
+            source: ModuleSource.TEMPLATE,
+            templateId: 'multiple_choice',
+            status: ModuleStatus.DRAFT,
+            createdBy: args.data.createdBy,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            template: { name: 'Multiple Choice' },
+            versions: [
+              {
+                id: 'ver-fork-b-1',
+                version: '1.0.0',
+                status: VersionStatus.DRAFT,
+                storagePrefix: `games/${args.data.slug}/1.0.0`,
+                publishedAt: null,
+                publishedBy: null,
+                createdAt: new Date(),
+              },
+            ],
+          };
+        },
+      },
+      gameModuleFile: {
+        upsert: async () => ({}),
+      },
+    } as unknown as PrismaService;
+
+    const assetServiceMock = {
+      uploadAndUpsertAsset: async (params: { storagePath: string }) => {
+        uploadedPaths.push(params.storagePath);
+        return {
+          id: `asset-${uploadedPaths.length}`,
+          storagePath: params.storagePath,
+          sizeBytes: BigInt(128),
+          sha256: 'd'.repeat(64),
+        };
+      },
+    } as unknown as AssetService;
+
+    const r2Mock = {
+      getObjectText: async (key: string) => `/* copied from ${key} */`,
+    } as unknown as R2StorageService;
+
+    const service = new GameModuleService(prismaMock, assetServiceMock, r2Mock);
+    const forked = await service.duplicateModule(
+      { moduleId: 'mod-guru-a' },
+      { userId: 'teacher-b', role: 'teacher' },
+    );
+
+    assert.equal(createdOwner, 'teacher-b');
+    assert.equal(forked.isOwner, true);
+    assert.equal(forked.status, 'draft');
+    assert.equal(forked.versions[0]?.status, 'draft');
+    assert.equal(uploadedPaths.length, 3);
+    assert.ok(uploadedPaths.every((p) => !p.startsWith('games/kuis-guru-a/')));
+  });
+
+  it('Anti-IDOR Fork: menolak Guru B menduplikasi modul DRAFT (belum PUBLISHED) milik Guru A dengan 403 FORBIDDEN', async () => {
+    const prismaMock = {
+      gameModule: {
+        findFirst: async () => ({
+          id: 'mod-draft-guru-a',
+          name: 'Draft Rahasia Guru A',
+          createdBy: 'teacher-a',
+          deletedAt: null,
+          template: null,
+          versions: [
+            { id: 'ver-draft-a', version: '1.0.0', status: VersionStatus.DRAFT, files: [] },
+          ],
+        }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new GameModuleService(
+      prismaMock,
+      {} as unknown as AssetService,
+      {} as unknown as R2StorageService,
+    );
+
+    await assert.rejects(
+      async () => {
+        await service.duplicateModule(
+          { moduleId: 'mod-draft-guru-a' },
+          { userId: 'teacher-b', role: 'teacher' },
+        );
+      },
+      (err: unknown) => {
+        assert.ok(err instanceof RpcException);
+        const payload = err.getError() as { code?: string; httpStatus?: number };
+        assert.equal(payload.code, 'FORBIDDEN');
+        assert.equal(payload.httpStatus, 403);
+        return true;
+      },
+    );
+  });
 });
