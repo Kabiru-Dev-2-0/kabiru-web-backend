@@ -1537,6 +1537,21 @@ export class AppController {
     return this.learningWrite(headers, GAME_PATTERNS.MODULE_CREATE, body, AUTHORING_ROLES);
   }
 
+  @Post('game/modules/:moduleId/duplicate')
+  duplicateGameModule(
+    @Param('moduleId') moduleId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    // Clone-on-Modify: duplikasi modul PUBLISHED (atau milik sendiri) menjadi DRAFT baru milik aktor
+    return this.learningWrite(
+      headers,
+      GAME_PATTERNS.MODULE_DUPLICATE,
+      { ...body, moduleId },
+      AUTHORING_ROLES,
+    );
+  }
+
   @Get('game/modules/:moduleId')
   gameModuleDetail(@Param('moduleId') moduleId: string, @Headers() headers: GatewayHeaders) {
     return this.learningRead(headers, GAME_PATTERNS.MODULE_GET_DETAIL, { moduleId }, false, AUTHORING_ROLES);

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kabiru Quiz — Drag & Drop</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="game-container">
+      <header class="game-header">
+        <span class="badge">Drag &amp; Drop</span>
+        <span id="score-display" class="score-pill">Skor: 0</span>
+      </header>
+
+      <section class="card">
+        <h1 id="instruction-text" class="instruction">Memuat instruksi...</h1>
+        <p class="helper-text">Seret kartu item ke kotak kategori yang sesuai, atau klik item lalu klik kotak tujuan.</p>
+
+        <div class="bank-section">
+          <div class="section-label">Daftar Item</div>
+          <div id="item-bank" class="item-bank"></div>
+        </div>
+
+        <div class="targets-section">
+          <div class="section-label">Kotak Tujuan</div>
+          <div id="targets-grid" class="targets-grid"></div>
+        </div>
+
+        <div id="feedback-text" class="feedback" hidden></div>
+        <button id="check-btn" type="button" class="btn-primary" disabled>Periksa Pasangan</button>
+      </section>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

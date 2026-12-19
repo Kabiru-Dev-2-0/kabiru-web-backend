@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kabiru Quiz — Code Debugger</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="game-container">
+      <header class="game-header">
+        <div class="header-badges">
+          <span class="badge">Code Debugger</span>
+          <span id="lang-badge" class="lang-badge">PYTHON</span>
+        </div>
+        <span id="score-display" class="score-pill">Skor: 0</span>
+      </header>
+
+      <section class="card">
+        <h1 class="instruction">Temukan baris yang mengandung bug, lalu perbaiki kodenya</h1>
+        <p class="helper-text">Klik baris kode yang salah di bawah ini, kemudian tulis perbaikan baris tersebut.</p>
+
+        <div id="code-editor" class="code-box" role="listbox" aria-label="Baris kode sumber"></div>
+
+        <div id="fix-panel" class="fix-panel" hidden>
+          <label id="fix-label" for="fix-input" class="fix-label">Perbaikan baris:</label>
+          <input id="fix-input" type="text" class="fix-input" spellcheck="false" autocomplete="off" />
+        </div>
+
+        <div id="feedback-text" class="feedback" hidden></div>
+        <button id="check-btn" type="button" class="btn-primary" disabled>Periksa Perbaikan Bug</button>
+      </section>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

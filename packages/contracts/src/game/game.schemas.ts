@@ -116,7 +116,10 @@ export const GameTemplateIdParamSchema = z.object({
 // 2. GAME MODULE CRUD SCHEMAS
 // ==========================================
 
+export const GameModuleScopeSchema = z.enum(['mine', 'published', 'all']);
+
 export const ListGameModulesQuerySchema = z.object({
+  scope: GameModuleScopeSchema.optional(),
   source: ModuleSourceSchema.optional(),
   status: ModuleStatusSchema.optional(),
   search: z.string().trim().max(100, 'Pencarian maksimal 100 karakter').optional(),
@@ -126,6 +129,24 @@ export const ListGameModulesQuerySchema = z.object({
 
 export const GameModuleIdParamSchema = z.object({
   moduleId: UuidSchema,
+});
+
+export const DuplicateGameModuleSchema = z.object({
+  moduleId: UuidSchema,
+  name: z
+    .string()
+    .trim()
+    .min(3, 'Nama modul minimal 3 karakter')
+    .max(150, 'Nama modul maksimal 150 karakter')
+    .optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(3, 'Slug minimal 3 karakter')
+    .max(100, 'Slug maksimal 100 karakter')
+    .regex(/^[a-z0-9-]+$/, 'Slug hanya boleh huruf kecil, angka, dan tanda minus (-)')
+    .optional(),
+  description: z.string().trim().max(1000).nullable().optional(),
 });
 
 export const CreateGameModuleSchema = z
@@ -247,6 +268,7 @@ export type GameTemplateIdParamDto = z.infer<typeof GameTemplateIdParamSchema>;
 export type ListGameModulesQueryDto = z.infer<typeof ListGameModulesQuerySchema>;
 export type GameModuleIdParamDto = z.infer<typeof GameModuleIdParamSchema>;
 export type CreateGameModuleDto = z.infer<typeof CreateGameModuleSchema>;
+export type DuplicateGameModuleDto = z.infer<typeof DuplicateGameModuleSchema>;
 export type UpdateGameModuleDto = z.infer<typeof UpdateGameModuleSchema>;
 export type UpdateGameModulePayloadDto = z.infer<typeof UpdateGameModulePayloadSchema>;
 export type GameVersionIdParamDto = z.infer<typeof GameVersionIdParamSchema>;

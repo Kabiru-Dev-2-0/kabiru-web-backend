@@ -20,6 +20,7 @@ import {
   type ActorContext,
   type CreateGameModuleDto,
   type CreateGameVersionDraftDto,
+  type DuplicateGameModuleDto,
   type GameModuleDetailDto,
   type GameModuleIdParamDto,
   type GameModuleListItemDto,
@@ -124,12 +125,13 @@ export class GameModuleService {
   ) {}
 
   private assertModuleAccess(mod: { createdBy: string }, actor: ActorContext): void {
-    if (actor.role === 'teacher' && mod.createdBy !== actor.userId) {
+    if (actor.role !== 'admin' && mod.createdBy !== actor.userId) {
       throw new RpcException(
         createServiceError({
           code: 'FORBIDDEN',
           httpStatus: 403,
-          message: 'Guru hanya diizinkan mengakses dan mengubah modul buatannya sendiri.',
+          message:
+            'Anda hanya diizinkan mengubah modul buatan sendiri. Gunakan fitur Duplikat untuk memodifikasi modul terpublikasi milik pengguna lain.',
         }),
       );
     }
@@ -288,10 +290,21 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
     const author = assertAuthorRole(actor);
     const skip = (query.page - 1) * query.limit;
 
+    const scope = query.scope;
+    const isPublishedLibrary = scope === 'published';
+    const filterOnlyMine =
+      scope === 'mine' || (!isPublishedLibrary && author.role !== 'admin');
+
     const where: Prisma.GameModuleWhereInput = {
       deletedAt: null,
-      // FR-17: Guru hanya melihat modul miliknya sendiri
-      ...(author.role === 'teacher' ? { createdBy: author.userId } : {}),
+      // FR-17 + Ownership Hardening:
+      // - scope=published: Pustaka modul PUBLISHED (Read-Only lintas guru/dev)
+      // - scope=mine atau default non-admin: hanya modul milik sendiri (createdBy = userId)
+      ...(isPublishedLibrary
+        ? { versions: { some: { status: VersionStatus.PUBLISHED } } }
+        : filterOnlyMine
+          ? { createdBy: author.userId }
+          : {}),
       ...(query.source ? { source: DTO_TO_PRISMA_SOURCE[query.source] } : {}),
       ...(query.status ? { status: DTO_TO_PRISMA_MODULE_STATUS[query.status] } : {}),
       ...(query.search
@@ -322,8 +335,10 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
     ]);
 
     const items: GameModuleListItemDto[] = rows.map((row) => {
-      const latest = row.versions[0] ?? null;
+      const isOwner = row.createdBy === author.userId;
+      const canSeeDraft = isOwner || author.role === 'admin';
       const published = row.versions.find((v) => v.status === VersionStatus.PUBLISHED) ?? null;
+      const latest = canSeeDraft ? (row.versions[0] ?? null) : published;
 
       return {
         id: row.id,
@@ -335,6 +350,7 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
         templateName: row.template?.name ?? null,
         status: PRISMA_TO_DTO_MODULE_STATUS[row.status],
         createdBy: row.createdBy,
+        isOwner,
         latestVersionId: latest?.id ?? null,
         latestVersion: latest?.version ?? null,
         latestVersionStatus: latest ? PRISMA_TO_DTO_VERSION_STATUS[latest.status] : null,
@@ -380,7 +396,15 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
       );
     }
 
-    this.assertModuleAccess(row, author);
+    const isOwner = row.createdBy === author.userId;
+    const canSeeDraft = isOwner || author.role === 'admin';
+    const visibleVersions = canSeeDraft
+      ? row.versions
+      : row.versions.filter((v) => v.status === VersionStatus.PUBLISHED);
+
+    if (!canSeeDraft && visibleVersions.length === 0) {
+      this.assertModuleAccess(row, author);
+    }
 
     return {
       id: row.id,
@@ -392,9 +416,10 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
       templateName: row.template?.name ?? null,
       status: PRISMA_TO_DTO_MODULE_STATUS[row.status],
       createdBy: row.createdBy,
+      isOwner,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
-      versions: row.versions.map((v) => ({
+      versions: visibleVersions.map((v) => ({
         id: v.id,
         version: v.version,
         status: PRISMA_TO_DTO_VERSION_STATUS[v.status],
@@ -494,6 +519,174 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
       templateName: created.template?.name ?? null,
       status: PRISMA_TO_DTO_MODULE_STATUS[created.status],
       createdBy: created.createdBy,
+      isOwner: true,
+      createdAt: created.createdAt.toISOString(),
+      updatedAt: created.updatedAt.toISOString(),
+      versions: created.versions.map((v) => ({
+        id: v.id,
+        version: v.version,
+        status: PRISMA_TO_DTO_VERSION_STATUS[v.status],
+        publishedAt: v.publishedAt?.toISOString() ?? null,
+        publishedBy: v.publishedBy,
+        createdAt: v.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Clone-on-Modify (Fork / Duplikat Modul):
+   * - Owner/Admin dapat menduplikasi modul miliknya sendiri (prioritas versi PUBLISHED, fallback versi terbaru).
+   * - Guru/Developer lain HANYA dapat menduplikasi modul milik orang lain yang sudah PUBLISHED (Anti-IDOR draft).
+   * - Salinan dibuat sebagai GameModule baru milik actor (v1.0.0 DRAFT) dengan salinan config & files terisolasi.
+   */
+  async duplicateModule(
+    dto: DuplicateGameModuleDto,
+    actor: ActorContext | null,
+  ): Promise<GameModuleDetailDto> {
+    const author = assertAuthorRole(actor);
+
+    const sourceMod = await this.prisma.gameModule.findFirst({
+      where: { id: dto.moduleId, deletedAt: null },
+      include: {
+        template: true,
+        versions: {
+          orderBy: { createdAt: 'desc' },
+          include: {
+            files: {
+              include: { asset: true },
+              orderBy: { relativePath: 'asc' },
+            },
+          },
+        },
+      },
+    });
+
+    if (!sourceMod) {
+      throw new RpcException(
+        createServiceError({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: 'Modul game sumber tidak ditemukan.',
+        }),
+      );
+    }
+
+    const isOwnerOrAdmin = author.role === 'admin' || sourceMod.createdBy === author.userId;
+    const publishedVersion =
+      sourceMod.versions.find((v) => v.status === VersionStatus.PUBLISHED) ?? null;
+
+    if (!isOwnerOrAdmin && !publishedVersion) {
+      throw new RpcException(
+        createServiceError({
+          code: 'FORBIDDEN',
+          httpStatus: 403,
+          message: 'Hanya modul yang sudah dipublikasikan yang dapat diduplikasi oleh pengguna lain.',
+        }),
+      );
+    }
+
+    const sourceVersion = publishedVersion ?? sourceMod.versions[0] ?? null;
+    const rawNewName = dto.name?.trim() || `${sourceMod.name} (Salinan)`;
+    const newName = rawNewName.slice(0, 150);
+    const baseSlug = dto.slug ? dto.slug : toSlug(newName) || `fork-${Date.now().toString(36)}`;
+    const existingSlug = await this.prisma.gameModule.findUnique({
+      where: { slug: baseSlug },
+    });
+    const finalSlug = existingSlug
+      ? `${baseSlug.slice(0, 88)}-${Date.now().toString(36)}`
+      : baseSlug;
+
+    const sourceDto = PRISMA_TO_DTO_SOURCE[sourceMod.source];
+    const clonedConfig = sourceVersion ? asRecord(sourceVersion.config) : {};
+    const sourceManifest = sourceVersion ? asRecord(sourceVersion.manifest) : {};
+    const maxScore =
+      typeof sourceManifest.max_score === 'number' && sourceManifest.max_score > 0
+        ? sourceManifest.max_score
+        : 100;
+    const customResultScreen = Boolean(sourceManifest.custom_result_screen);
+
+    const created = await this.prisma.gameModule.create({
+      data: {
+        name: newName,
+        slug: finalSlug,
+        description:
+          dto.description !== undefined ? dto.description : (sourceMod.description ?? null),
+        source: sourceMod.source,
+        templateId: sourceMod.templateId,
+        status: ModuleStatus.DRAFT,
+        createdBy: author.userId,
+        versions: {
+          create: {
+            version: '1.0.0',
+            status: VersionStatus.DRAFT,
+            config: clonedConfig as Prisma.InputJsonValue,
+            storagePrefix: `games/${finalSlug}/1.0.0`,
+            manifest: {
+              schema_version: 1,
+              name: newName,
+              slug: finalSlug,
+              version: '1.0.0',
+              source: sourceDto,
+              template_id: sourceMod.templateId,
+              entry: { html: 'index.html', css: 'style.css', js: 'script.js' },
+              max_score: maxScore,
+              custom_result_screen: customResultScreen,
+            } as Prisma.InputJsonValue,
+          },
+        },
+      },
+      include: {
+        template: { select: { name: true } },
+        versions: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+
+    const firstVersion = created.versions[0];
+    if (firstVersion) {
+      const storagePrefix = firstVersion.storagePrefix ?? `games/${finalSlug}/1.0.0`;
+      const copiedFiles: MaterializedTemplateFile[] = [];
+
+      if (sourceVersion && sourceVersion.files.length > 0) {
+        for (const f of sourceVersion.files) {
+          if (!isTextFile(f.asset.mimeType, f.relativePath)) continue;
+          const text = await this.r2Storage.getObjectText(f.asset.storagePath);
+          if (typeof text === 'string') {
+            copiedFiles.push({
+              relativePath: f.relativePath,
+              content: text,
+              mimeType: f.asset.mimeType,
+              isEntrypoint: f.isEntrypoint,
+            });
+          }
+        }
+      }
+
+      const filesToSeed =
+        copiedFiles.length > 0
+          ? copiedFiles
+          : sourceMod.source === ModuleSource.TEMPLATE && sourceMod.templateId
+            ? toStudioFilesArray(
+                await resolveTemplateStarterFiles(
+                  sourceMod.templateId,
+                  asRecord((sourceMod.template as unknown as Record<string, unknown> | null)?.starterFiles),
+                ),
+              )
+            : buildBlankCustomStarterFiles(newName);
+
+      await this.seedVersionStarterFiles(firstVersion.id, storagePrefix, filesToSeed, author.userId);
+    }
+
+    return {
+      id: created.id,
+      slug: created.slug,
+      name: created.name,
+      description: created.description,
+      source: PRISMA_TO_DTO_SOURCE[created.source],
+      templateId: created.templateId,
+      templateName: created.template?.name ?? null,
+      status: PRISMA_TO_DTO_MODULE_STATUS[created.status],
+      createdBy: created.createdBy,
+      isOwner: true,
       createdAt: created.createdAt.toISOString(),
       updatedAt: created.updatedAt.toISOString(),
       versions: created.versions.map((v) => ({

@@ -1,1 +1,13 @@
-{"collection":"@nestjs/schematics","sourceRoot":"src","compilerOptions":{"deleteOutDir":true}}
+{
+  "collection": "@nestjs/schematics",
+  "sourceRoot": "src",
+  "compilerOptions": {
+    "deleteOutDir": true,
+    "assets": [
+      "game-module/templates/**/*.html",
+      "game-module/templates/**/*.css",
+      "game-module/templates/**/*.js"
+    ],
+    "watchAssets": true
+  }
+}
