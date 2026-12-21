@@ -286,9 +286,240 @@ export const SubmitQuizBodySchema = z
     },
   );
 
+/**
+ * Rubrik penilaian jawaban Practice (Bernik dkk., 2025) — skala total 0–10.
+ * - Kebenaran fungsional: 0–5
+ * - Struktur & keterbacaan kode: 0–3
+ * - Komentar & dokumentasi: 0–1
+ * - Efisiensi & optimasi: 0–1
+ */
+export const PracticeRubricSchema = z.object({
+  functionalCorrectness: z
+    .number()
+    .finite()
+    .min(0, 'Kebenaran fungsional minimal 0')
+    .max(5, 'Kebenaran fungsional maksimal 5'),
+  structureReadability: z
+    .number()
+    .finite()
+    .min(0, 'Struktur & keterbacaan kode minimal 0')
+    .max(3, 'Struktur & keterbacaan kode maksimal 3'),
+  commentsDocumentation: z
+    .number()
+    .finite()
+    .min(0, 'Komentar & dokumentasi minimal 0')
+    .max(1, 'Komentar & dokumentasi maksimal 1'),
+  efficiencyOptimization: z
+    .number()
+    .finite()
+    .min(0, 'Efisiensi & optimasi minimal 0')
+    .max(1, 'Efisiensi & optimasi maksimal 1'),
+});
+
+export const SubmitPracticeBodySchema = z
+  .object({
+    code: z.string().trim().min(1, 'Kode jawaban tidak boleh kosong').max(50_000).optional(),
+    language: z.string().trim().min(1).max(40).default('python'),
+    /** Rubrik 4 kriteria Bernik dkk. (2025), total 0–10 (direkomendasikan) */
+    rubric: PracticeRubricSchema.optional(),
+    /** Nilai total rubrik langsung 0–10 (alternatif jika sudah dijumlahkan) */
+    rubricScore: z
+      .number()
+      .finite()
+      .min(0, 'Nilai rubrik minimal 0')
+      .max(10, 'Nilai rubrik maksimal 10')
+      .optional(),
+    /** Kompatibilitas skor skala 0–100 (dikonversi ke nilai rubrik = score / 10) */
+    score: z.number().finite().min(0, 'Skor minimal 0').max(100, 'Skor maksimal 100').optional(),
+    /** Level hint tertinggi yang dibuka (0 = tidak dibuka, 1 = Pseudocode, 2 = Cloze Code, 3 = Full Code) */
+    highestHintLevel: z.number().int().min(0).max(3).optional(),
+    /** Alias legacy untuk level hint tertinggi (0–3) */
+    hintsUsed: z.number().int().min(0).max(3).default(0),
+    durationSeconds: z.number().int().min(0).max(86_400).default(0),
+    passedTestCases: z.number().int().min(0).max(100).optional(),
+    totalTestCases: z.number().int().min(0).max(100).optional(),
+    answers: z
+      .record(z.string(), z.unknown())
+      .refine((val) => isWithinJsonByteLimit(val, MAX_JSONB_BYTES), {
+        message: 'Payload answers melebihi batas ukuran 32 KB',
+      })
+      .optional(),
+  })
+  .refine(
+    (d) =>
+      d.rubric !== undefined || d.rubricScore !== undefined || d.score !== undefined,
+    {
+      message: 'Wajib menyertakan penilaian rubrik (rubric/rubricScore) atau skor (score).',
+    },
+  );
+
+export const ChallengeTypeSchema = z.enum([
+  'streak',
+  'total_exp',
+  'test_count',
+  'topic_completion',
+]);
+
+export const ChallengePeriodSchema = z.enum([
+  'daily',
+  'weekly',
+  'monthly',
+  'event',
+  'permanent',
+]);
+
+export const TierTypeSchema = z.enum(['bronze', 'silver', 'gold']);
+
+export const BadgeEventTypeSchema = z.enum([
+  'challenge_reward',
+  'streak',
+  'total_exp',
+  'test_count',
+  'topic_completion',
+  'practice_rank',
+]);
+
+export const RankTierNameSchema = z.enum([
+  'Perunggu',
+  'Perak',
+  'Emas',
+  'Platinum',
+  'Diamond',
+]);
+
+export const BadgeCriteriaSchema = z
+  .object({
+    eventType: BadgeEventTypeSchema,
+    educationLevel: z.enum(EDUCATION_LEVEL_CODES).nullable().optional(),
+    minRankTier: RankTierNameSchema.nullable().optional(),
+    startsAt: z.string().datetime({ offset: true }).nullable().optional(),
+    endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+    note: z.string().trim().max(300).nullable().optional(),
+  })
+  .refine(
+    (c) => {
+      if (c.startsAt && c.endsAt) {
+        return new Date(c.endsAt).getTime() > new Date(c.startsAt).getTime();
+      }
+      return true;
+    },
+    {
+      path: ['endsAt'],
+      message: 'Tanggal selesai event badge harus setelah tanggal mulai',
+    },
+  );
+
+export const BadgeIdParamSchema = z.object({
+  badgeId: UuidSchema,
+});
+
+export const CreateBadgeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3, 'Kode badge minimal 3 karakter')
+    .max(100, 'Kode badge maksimal 100 karakter')
+    .regex(
+      /^[a-zA-Z0-9_-]+$/,
+      'Kode badge hanya boleh memuat huruf, angka, garis bawah (_), dan tanda hubung (-)',
+    ),
+  name: z.string().trim().min(2, 'Nama badge minimal 2 karakter').max(150),
+  description: z.string().trim().max(1000).nullable().optional(),
+  criteria: BadgeCriteriaSchema.nullable().optional(),
+  targetValue: z.number().int().min(1).max(1_000_000).nullable().optional(),
+  iconAssetId: UuidSchema.nullable().optional(),
+});
+
+export const UpdateBadgeSchema = CreateBadgeSchema.partial();
+export const UpdateBadgePayloadSchema = BadgeIdParamSchema.merge(UpdateBadgeSchema);
+
+export const ChallengeIdParamSchema = z.object({
+  challengeId: UuidSchema,
+});
+
+export const ChallengeTierInputSchema = z.object({
+  tier: TierTypeSchema,
+  threshold: z.number().int().min(1, 'Target tier minimal 1').max(1_000_000),
+  rewardExp: z.number().int().min(0, 'Bonus EXP minimal 0').max(100_000),
+  badgeId: UuidSchema.nullable().optional(),
+});
+
+const ChallengeBaseObjectSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(3, 'Kode misi minimal 3 karakter')
+    .max(100, 'Kode misi maksimal 100 karakter')
+    .regex(
+      /^[a-zA-Z0-9_-]+$/,
+      'Kode misi hanya boleh memuat huruf, angka, garis bawah (_), dan tanda hubung (-)',
+    ),
+  type: ChallengeTypeSchema,
+  educationLevelCode: z.enum(EDUCATION_LEVEL_CODES).nullable().optional(),
+  title: z.string().trim().min(3, 'Judul misi minimal 3 karakter').max(200),
+  description: z.string().trim().max(2000).nullable().optional(),
+  period: ChallengePeriodSchema.default('weekly'),
+  startsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  gameModuleVersionId: UuidSchema.nullable().optional(),
+  maxScore: z.number().int().min(1).max(10_000).nullable().optional(),
+  isActive: z.boolean().default(true),
+  rule: z
+    .record(z.string(), z.unknown())
+    .nullable()
+    .optional()
+    .refine((val) => !val || isWithinJsonByteLimit(val, MAX_JSONB_BYTES), {
+      message: 'Rule JSON melebihi batas 32 KB',
+    }),
+  tiers: z
+    .array(ChallengeTierInputSchema)
+    .min(1, 'Minimal harus memiliki 1 tier target')
+    .max(3, 'Maksimal 3 tier (Bronze, Silver, Gold)')
+    .refine(
+      (items) => new Set(items.map((item) => item.tier)).size === items.length,
+      { message: 'Tier Bronze/Silver/Gold tidak boleh duplikat dalam satu misi' },
+    ),
+});
+
+export const CreateChallengeSchema = ChallengeBaseObjectSchema.refine(
+  (c) => {
+    if (c.startsAt && c.endsAt) {
+      return new Date(c.endsAt).getTime() > new Date(c.startsAt).getTime();
+    }
+    return true;
+  },
+  {
+    path: ['endsAt'],
+    message: 'Tanggal selesai event harus setelah tanggal mulai',
+  },
+);
+
+export const UpdateChallengeSchema = ChallengeBaseObjectSchema.partial();
+export const UpdateChallengePayloadSchema = ChallengeIdParamSchema.merge(UpdateChallengeSchema).refine(
+  (c) => {
+    if (c.startsAt && c.endsAt) {
+      return new Date(c.endsAt).getTime() > new Date(c.startsAt).getTime();
+    }
+    return true;
+  },
+  {
+    path: ['endsAt'],
+    message: 'Tanggal selesai event harus setelah tanggal mulai',
+  },
+);
+
 export type TestIdParamDto = z.infer<typeof TestIdParamSchema>;
 export type GetTestHintParamsDto = z.infer<typeof GetTestHintParamsSchema>;
 export type CreateTestDto = z.infer<typeof CreateTestSchema>;
 export type UpdateTestPayloadDto = z.infer<typeof UpdateTestPayloadSchema>;
 export type ListChallengesQueryDto = z.infer<typeof ListChallengesQuerySchema>;
+export type PracticeRubricDto = z.infer<typeof PracticeRubricSchema>;
+export type SubmitPracticeBodyDto = z.infer<typeof SubmitPracticeBodySchema>;
+export type BadgeCriteriaDto = z.infer<typeof BadgeCriteriaSchema>;
+export type CreateBadgeDto = z.infer<typeof CreateBadgeSchema>;
+export type UpdateBadgePayloadDto = z.infer<typeof UpdateBadgePayloadSchema>;
+export type BadgeIdParamDto = z.infer<typeof BadgeIdParamSchema>;
+export type CreateChallengeDto = z.infer<typeof CreateChallengeSchema>;
+export type UpdateChallengePayloadDto = z.infer<typeof UpdateChallengePayloadSchema>;
+export type ChallengeIdParamDto = z.infer<typeof ChallengeIdParamSchema>;
 

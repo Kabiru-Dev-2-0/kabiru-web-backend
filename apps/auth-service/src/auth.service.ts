@@ -455,6 +455,7 @@ export class AuthService {
         fullName: true,
         username: true,
         avatarUrl: true,
+        educationLevel: true,
       },
     });
 
@@ -463,6 +464,7 @@ export class AuthService {
       fullName: u.fullName,
       username: u.username,
       avatarUrl: u.avatarUrl,
+      educationLevel: u.educationLevel,
     }));
   }
 

@@ -195,6 +195,7 @@ export interface PublicUserProfileDto {
     fullName: string;
     username: string | null;
     avatarUrl: string | null;
+    educationLevel?: string | null;
 }
 
 export interface OnboardRequest {

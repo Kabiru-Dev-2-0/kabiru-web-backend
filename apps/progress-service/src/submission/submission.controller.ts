@@ -29,4 +29,21 @@ export class SubmissionController {
       testIds: data?.testIds,
     });
   }
+
+  @MessagePattern(PROGRESS_PATTERNS.TEST_RECORD_HINT)
+  recordHintOpened(
+    @Payload()
+    payload: { data?: { userId: string; testId: string; level: number } } & {
+      userId?: string;
+      testId?: string;
+      level?: number;
+    },
+  ) {
+    const data = payload?.data ?? payload;
+    return this.submissionService.recordHintOpened({
+      userId: data?.userId ?? '',
+      testId: data?.testId ?? '',
+      level: Number(data?.level ?? 0),
+    });
+  }
 }

@@ -469,6 +469,7 @@ describe('AuthService', () => {
               fullName: 'Harmoni Natanael',
               username: 'harmoni',
               avatarUrl: 'https://lh3.googleusercontent.com/a/harmoni',
+              educationLevel: 'SMA',
             },
           ];
         },
@@ -504,6 +505,7 @@ describe('AuthService', () => {
       fullName: true,
       username: true,
       avatarUrl: true,
+      educationLevel: true,
     });
     assert.deepEqual(result, [
       {
@@ -511,6 +513,7 @@ describe('AuthService', () => {
         fullName: 'Harmoni Natanael',
         username: 'harmoni',
         avatarUrl: 'https://lh3.googleusercontent.com/a/harmoni',
+        educationLevel: 'SMA',
       },
     ]);
     assert.equal('email' in (result[0] as unknown as Record<string, unknown>), false);

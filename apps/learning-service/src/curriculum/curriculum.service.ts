@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import {
   BloomLevel,
+  ChallengeType,
   ContentStatus,
   DifficultyType,
   HintType,
+  TierType,
   VersionStatus,
   VisibilityType,
   type Prisma,
@@ -13,6 +15,10 @@ import {
   EDUCATION_LEVEL_CODES,
   createServiceError,
   type ActorContext,
+  type BadgeIdParamDto,
+  type ChallengeIdParamDto,
+  type CreateBadgeDto,
+  type CreateChallengeDto,
   type CurriculumProgressMapRequestDto,
   type CurriculumProgressMapResponseDto,
   type BadgeCatalogItemDto,
@@ -49,6 +55,8 @@ import {
   type TestIdParamDto,
   type TopicIdParamDto,
   type TopicItemDto,
+  type UpdateBadgePayloadDto,
+  type UpdateChallengePayloadDto,
   type UpdateMaterialPayloadDto,
   type UpdateSubjectPayloadDto,
   type UpdateTestPayloadDto,
@@ -236,6 +244,21 @@ export class CurriculumService {
     const filterPracticeOnly = Boolean(query.hasPractice || query.mode === 'practice');
     const filterQuizOnly = query.mode === 'quiz';
 
+    // Domain Rule: Modul Practice hanya diperuntukkan untuk jenjang SMA
+    if (filterPracticeOnly && query.level && query.level !== 'SMA') {
+      return {
+        items: [],
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          totalItems: 0,
+          totalPages: 0,
+        },
+      };
+    }
+
+    const effectiveLevel = filterPracticeOnly ? 'SMA' : query.level;
+
     const where: Prisma.MaterialWhereInput = {
       ...(query.topicId ? { topicId: query.topicId } : {}),
       deletedAt: null,
@@ -251,12 +274,19 @@ export class CurriculumService {
                   }
                 : {}),
               ...(query.subjectId ? { subjectId: query.subjectId } : {}),
-              ...(query.level
-                ? { subject: { educationLevel: { code: query.level } } }
+              ...(effectiveLevel
+                ? { subject: { educationLevel: { code: effectiveLevel } } }
                 : {}),
             },
           }
-        : {}),
+        : filterPracticeOnly
+          ? {
+              topic: {
+                deletedAt: null,
+                subject: { educationLevel: { code: 'SMA' } },
+              },
+            }
+          : {}),
       ...(query.search
         ? {
             OR: [
@@ -883,6 +913,25 @@ export class CurriculumService {
   ): Promise<PracticeCaseStudyItemDto[]> {
     const isAuthor = canAccessUnpublishedContent(actor);
 
+    // Domain Rule: Modul Practice hanya diperuntukkan untuk jenjang SMA
+    const material = await this.prisma.material.findFirst({
+      where: { id: params.materialId, deletedAt: null },
+      select: {
+        topic: {
+          select: {
+            subject: {
+              select: {
+                educationLevel: { select: { code: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!material || material.topic.subject.educationLevel.code !== 'SMA') {
+      return [];
+    }
+
     const rows = await this.prisma.test.findMany({
       where: {
         materialId: params.materialId,
@@ -1166,6 +1215,17 @@ export class CurriculumService {
 
     const material = await this.prisma.material.findFirst({
       where: { id: dto.materialId, deletedAt: null },
+      include: {
+        topic: {
+          select: {
+            subject: {
+              select: {
+                educationLevel: { select: { code: true } },
+              },
+            },
+          },
+        },
+      },
     });
     if (!material) {
       throw new RpcException(
@@ -1173,6 +1233,21 @@ export class CurriculumService {
           code: 'NOT_FOUND',
           httpStatus: 404,
           message: 'Materi untuk soal ini tidak ditemukan',
+        }),
+      );
+    }
+
+    // Domain Rule: Soal Practice (studi kasus / hint / test cases) hanya untuk jenjang SMA
+    const isPracticePayload =
+      dto.questionType === 'case_study' ||
+      (dto.hints?.length ?? 0) > 0 ||
+      (dto.testCases?.length ?? 0) > 0;
+    if (isPracticePayload && material.topic.subject.educationLevel.code !== 'SMA') {
+      throw new RpcException(
+        createServiceError({
+          code: 'VALIDATION_ERROR',
+          httpStatus: 400,
+          message: 'Modul Practice hanya diperuntukkan untuk jenjang SMA.',
         }),
       );
     }
@@ -1422,6 +1497,32 @@ export class CurriculumService {
   }
 
   /**
+   * Internal Service-to-Service: mengembalikan seluruh ID soal Practice jenjang SMA
+   * untuk kalkulasi Rank SMA di progress-service (tidak mencakup Quiz/Game maupun SD/SMP).
+   */
+  async getPracticeTestIdsInternal(): Promise<{ practiceTestIds: string[] }> {
+    const rows = await this.prisma.test.findMany({
+      where: {
+        deletedAt: null,
+        status: ContentStatus.PUBLISHED,
+        ...PRACTICE_TEST_FILTER,
+        material: {
+          deletedAt: null,
+          topic: {
+            deletedAt: null,
+            subject: {
+              educationLevel: { code: 'SMA' },
+            },
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    return { practiceTestIds: rows.map((r) => r.id) };
+  }
+
+  /**
    * Internal Service-to-Service: mengembalikan struktur ringan pemetaan ID
    * (Topic -> Material -> Test IDs) untuk kalkulasi progress siswa di API Gateway.
    */
@@ -1497,8 +1598,101 @@ export class CurriculumService {
   }
 
   // ==========================================
-  // KATALOG GAMIFIKASI: CHALLENGE & BADGE
+  // KATALOG & AUTHORING GAMIFIKASI: CHALLENGE (MISI/SIDE QUEST) & BADGE
   // ==========================================
+
+  private mapBadgeRow(b: {
+    id: string;
+    code: string;
+    name: string;
+    description: string | null;
+    criteria: Prisma.JsonValue | null;
+    targetValue: number | null;
+    iconAsset: Parameters<typeof toAssetSummaryDto>[0];
+  }): BadgeCatalogItemDto {
+    return {
+      id: b.id,
+      code: b.code,
+      name: b.name,
+      description: b.description,
+      criteria: (b.criteria as Record<string, unknown> | null) ?? null,
+      targetValue: b.targetValue,
+      iconAsset: toAssetSummaryDto(b.iconAsset),
+    };
+  }
+
+  private mapChallengeRow(row: {
+    id: string;
+    code: string;
+    type: ChallengeType;
+    educationLevel: { code: string } | null;
+    title: string;
+    description: string | null;
+    period: string | null;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    rule: Prisma.JsonValue | null;
+    gameModuleVersionId: string | null;
+    maxScore: number | null;
+    isActive: boolean;
+    tiers: Array<{
+      id: string;
+      tier: TierType;
+      threshold: number;
+      rewardExp: number;
+      badge: {
+        id: string;
+        code: string;
+        name: string;
+        description: string | null;
+        criteria: Prisma.JsonValue | null;
+        targetValue: number | null;
+        iconAsset: Parameters<typeof toAssetSummaryDto>[0];
+      } | null;
+    }>;
+  }): ChallengeCatalogItemDto {
+    return {
+      id: row.id,
+      code: row.code,
+      type: row.type.toLowerCase() as ChallengeCatalogItemDto['type'],
+      educationLevelCode: row.educationLevel?.code ?? null,
+      title: row.title,
+      description: row.description,
+      period: row.period,
+      startsAt: row.startsAt ? row.startsAt.toISOString() : null,
+      endsAt: row.endsAt ? row.endsAt.toISOString() : null,
+      rule: (row.rule as Record<string, unknown> | null) ?? null,
+      gameModuleVersionId: row.gameModuleVersionId,
+      maxScore: row.maxScore,
+      isActive: row.isActive,
+      tiers: row.tiers.map((t) => ({
+        id: t.id,
+        tier: t.tier.toLowerCase() as 'bronze' | 'silver' | 'gold',
+        threshold: t.threshold,
+        rewardExp: t.rewardExp,
+        badge: t.badge ? this.mapBadgeRow(t.badge) : null,
+      })),
+    };
+  }
+
+  private toChallengeTypePrisma(type: CreateChallengeDto['type']): ChallengeType {
+    const map: Record<CreateChallengeDto['type'], ChallengeType> = {
+      streak: ChallengeType.STREAK,
+      total_exp: ChallengeType.TOTAL_EXP,
+      test_count: ChallengeType.TEST_COUNT,
+      topic_completion: ChallengeType.TOPIC_COMPLETION,
+    };
+    return map[type];
+  }
+
+  private toTierTypePrisma(tier: 'bronze' | 'silver' | 'gold'): TierType {
+    const map: Record<'bronze' | 'silver' | 'gold', TierType> = {
+      bronze: TierType.BRONZE,
+      silver: TierType.SILVER,
+      gold: TierType.GOLD,
+    };
+    return map[tier];
+  }
 
   async listChallenges(query: ListChallengesQueryDto): Promise<ChallengeCatalogItemDto[]> {
     const rows = await this.prisma.challenge.findMany({
@@ -1515,54 +1709,452 @@ export class CurriculumService {
           },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
     });
 
-    return rows.map((row) => ({
-      id: row.id,
-      code: row.code,
-      type: row.type.toLowerCase() as ChallengeCatalogItemDto['type'],
-      educationLevelCode: row.educationLevel?.code ?? null,
-      title: row.title,
-      description: row.description,
-      period: row.period,
-      gameModuleVersionId: row.gameModuleVersionId,
-      maxScore: row.maxScore,
-      isActive: row.isActive,
-      tiers: row.tiers.map((t) => ({
-        id: t.id,
-        tier: t.tier.toLowerCase() as 'bronze' | 'silver' | 'gold',
-        threshold: t.threshold,
-        rewardExp: t.rewardExp,
-        badge: t.badge
-          ? {
-              id: t.badge.id,
-              code: t.badge.code,
-              name: t.badge.name,
-              description: t.badge.description,
-              criteria: (t.badge.criteria as Record<string, unknown> | null) ?? null,
-              targetValue: t.badge.targetValue,
-              iconAsset: toAssetSummaryDto(t.badge.iconAsset),
-            }
-          : null,
-      })),
-    }));
+    return rows.map((row) => this.mapChallengeRow(row));
+  }
+
+  async createChallenge(
+    dto: CreateChallengeDto,
+    actor: ActorContext | null,
+  ): Promise<ChallengeCatalogItemDto> {
+    assertAuthorRole(actor);
+
+    const existingCode = await this.prisma.challenge.findUnique({
+      where: { code: dto.code },
+      select: { id: true },
+    });
+    if (existingCode) {
+      throw new RpcException(
+        createServiceError({
+          code: 'CONFLICT',
+          httpStatus: 409,
+          message: `Kode misi "${dto.code}" sudah digunakan.`,
+        }),
+      );
+    }
+
+    let educationLevelId: string | null = null;
+    if (dto.educationLevelCode) {
+      const level = await this.prisma.educationLevel.findUnique({
+        where: { code: dto.educationLevelCode },
+        select: { id: true },
+      });
+      if (!level) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: `Jenjang "${dto.educationLevelCode}" tidak ditemukan.`,
+          }),
+        );
+      }
+      educationLevelId = level.id;
+    }
+
+    if (dto.gameModuleVersionId) {
+      const version = await this.prisma.gameModuleVersion.findUnique({
+        where: { id: dto.gameModuleVersionId },
+        select: { id: true },
+      });
+      if (!version) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: 'Versi modul game yang ditautkan tidak ditemukan.',
+          }),
+        );
+      }
+    }
+
+    const tierBadgeIds = Array.from(
+      new Set(dto.tiers.map((t) => t.badgeId).filter((id): id is string => Boolean(id))),
+    );
+    if (tierBadgeIds.length > 0) {
+      const foundBadges = await this.prisma.badge.findMany({
+        where: { id: { in: tierBadgeIds } },
+        select: { id: true },
+      });
+      if (foundBadges.length !== tierBadgeIds.length) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: 'Salah satu badge hadiah pada tier tidak ditemukan.',
+          }),
+        );
+      }
+    }
+
+    const created = await this.prisma.challenge.create({
+      data: {
+        code: dto.code,
+        type: this.toChallengeTypePrisma(dto.type),
+        educationLevelId,
+        title: dto.title,
+        description: dto.description ?? null,
+        period: dto.period ?? 'weekly',
+        startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
+        endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
+        gameModuleVersionId: dto.gameModuleVersionId ?? null,
+        maxScore: dto.maxScore ?? null,
+        isActive: dto.isActive ?? true,
+        rule: (dto.rule ?? undefined) as Prisma.InputJsonValue | undefined,
+        tiers: {
+          create: dto.tiers.map((t) => ({
+            tier: this.toTierTypePrisma(t.tier),
+            threshold: t.threshold,
+            rewardExp: t.rewardExp,
+            badgeId: t.badgeId ?? null,
+          })),
+        },
+      },
+      include: {
+        educationLevel: { select: { code: true } },
+        tiers: {
+          orderBy: { threshold: 'asc' },
+          include: { badge: { include: { iconAsset: true } } },
+        },
+      },
+    });
+
+    return this.mapChallengeRow(created);
+  }
+
+  async updateChallenge(
+    dto: UpdateChallengePayloadDto,
+    actor: ActorContext | null,
+  ): Promise<ChallengeCatalogItemDto> {
+    assertAuthorRole(actor);
+
+    const existing = await this.prisma.challenge.findUnique({
+      where: { id: dto.challengeId },
+      select: { id: true, code: true },
+    });
+    if (!existing) {
+      throw new RpcException(
+        createServiceError({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: 'Misi / Side Quest tidak ditemukan.',
+        }),
+      );
+    }
+
+    if (dto.code && dto.code !== existing.code) {
+      const duplicate = await this.prisma.challenge.findUnique({
+        where: { code: dto.code },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new RpcException(
+          createServiceError({
+            code: 'CONFLICT',
+            httpStatus: 409,
+            message: `Kode misi "${dto.code}" sudah digunakan.`,
+          }),
+        );
+      }
+    }
+
+    let educationLevelId: string | null | undefined = undefined;
+    if (dto.educationLevelCode !== undefined) {
+      if (dto.educationLevelCode === null) {
+        educationLevelId = null;
+      } else {
+        const level = await this.prisma.educationLevel.findUnique({
+          where: { code: dto.educationLevelCode },
+          select: { id: true },
+        });
+        if (!level) {
+          throw new RpcException(
+            createServiceError({
+              code: 'NOT_FOUND',
+              httpStatus: 404,
+              message: `Jenjang "${dto.educationLevelCode}" tidak ditemukan.`,
+            }),
+          );
+        }
+        educationLevelId = level.id;
+      }
+    }
+
+    if (dto.gameModuleVersionId) {
+      const version = await this.prisma.gameModuleVersion.findUnique({
+        where: { id: dto.gameModuleVersionId },
+        select: { id: true },
+      });
+      if (!version) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: 'Versi modul game yang ditautkan tidak ditemukan.',
+          }),
+        );
+      }
+    }
+
+    if (dto.tiers) {
+      const tierBadgeIds = Array.from(
+        new Set(dto.tiers.map((t) => t.badgeId).filter((id): id is string => Boolean(id))),
+      );
+      if (tierBadgeIds.length > 0) {
+        const foundBadges = await this.prisma.badge.findMany({
+          where: { id: { in: tierBadgeIds } },
+          select: { id: true },
+        });
+        if (foundBadges.length !== tierBadgeIds.length) {
+          throw new RpcException(
+            createServiceError({
+              code: 'NOT_FOUND',
+              httpStatus: 404,
+              message: 'Salah satu badge hadiah pada tier tidak ditemukan.',
+            }),
+          );
+        }
+      }
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (dto.tiers) {
+        await tx.challengeTier.deleteMany({ where: { challengeId: dto.challengeId } });
+      }
+
+      return tx.challenge.update({
+        where: { id: dto.challengeId },
+        data: {
+          ...(dto.code !== undefined ? { code: dto.code } : {}),
+          ...(dto.type !== undefined ? { type: this.toChallengeTypePrisma(dto.type) } : {}),
+          ...(educationLevelId !== undefined ? { educationLevelId } : {}),
+          ...(dto.title !== undefined ? { title: dto.title } : {}),
+          ...(dto.description !== undefined ? { description: dto.description } : {}),
+          ...(dto.period !== undefined ? { period: dto.period } : {}),
+          ...(dto.startsAt !== undefined
+            ? { startsAt: dto.startsAt ? new Date(dto.startsAt) : null }
+            : {}),
+          ...(dto.endsAt !== undefined
+            ? { endsAt: dto.endsAt ? new Date(dto.endsAt) : null }
+            : {}),
+          ...(dto.gameModuleVersionId !== undefined
+            ? { gameModuleVersionId: dto.gameModuleVersionId }
+            : {}),
+          ...(dto.maxScore !== undefined ? { maxScore: dto.maxScore } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+          ...(dto.rule !== undefined
+            ? { rule: (dto.rule ?? null) as Prisma.InputJsonValue }
+            : {}),
+          ...(dto.tiers
+            ? {
+                tiers: {
+                  create: dto.tiers.map((t) => ({
+                    tier: this.toTierTypePrisma(t.tier),
+                    threshold: t.threshold,
+                    rewardExp: t.rewardExp,
+                    badgeId: t.badgeId ?? null,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: {
+          educationLevel: { select: { code: true } },
+          tiers: {
+            orderBy: { threshold: 'asc' },
+            include: { badge: { include: { iconAsset: true } } },
+          },
+        },
+      });
+    });
+
+    return this.mapChallengeRow(updated);
+  }
+
+  async deleteChallenge(
+    params: ChallengeIdParamDto,
+    actor: ActorContext | null,
+  ): Promise<MutationResultDto> {
+    assertAuthorRole(actor);
+
+    const existing = await this.prisma.challenge.findUnique({
+      where: { id: params.challengeId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new RpcException(
+        createServiceError({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: 'Misi / Side Quest tidak ditemukan.',
+        }),
+      );
+    }
+
+    await this.prisma.challenge.delete({ where: { id: params.challengeId } });
+    return {
+      success: true,
+      id: params.challengeId,
+      message: 'Misi / Side Quest berhasil dihapus.',
+    };
   }
 
   async listBadges(): Promise<BadgeCatalogItemDto[]> {
     const rows = await this.prisma.badge.findMany({
       include: { iconAsset: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
     });
 
-    return rows.map((b) => ({
-      id: b.id,
-      code: b.code,
-      name: b.name,
-      description: b.description,
-      criteria: (b.criteria as Record<string, unknown> | null) ?? null,
-      targetValue: b.targetValue,
-      iconAsset: toAssetSummaryDto(b.iconAsset),
-    }));
+    return rows.map((b) => this.mapBadgeRow(b));
+  }
+
+  async createBadge(
+    dto: CreateBadgeDto,
+    actor: ActorContext | null,
+  ): Promise<BadgeCatalogItemDto> {
+    assertAuthorRole(actor);
+
+    const existingCode = await this.prisma.badge.findUnique({
+      where: { code: dto.code },
+      select: { id: true },
+    });
+    if (existingCode) {
+      throw new RpcException(
+        createServiceError({
+          code: 'CONFLICT',
+          httpStatus: 409,
+          message: `Kode badge "${dto.code}" sudah digunakan.`,
+        }),
+      );
+    }
+
+    if (dto.iconAssetId) {
+      const asset = await this.prisma.asset.findUnique({
+        where: { id: dto.iconAssetId },
+        select: { id: true },
+      });
+      if (!asset) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: 'Aset ikon badge tidak ditemukan.',
+          }),
+        );
+      }
+    }
+
+    const created = await this.prisma.badge.create({
+      data: {
+        code: dto.code,
+        name: dto.name,
+        description: dto.description ?? null,
+        criteria: (dto.criteria ?? undefined) as Prisma.InputJsonValue | undefined,
+        targetValue: dto.targetValue ?? null,
+        iconAssetId: dto.iconAssetId ?? null,
+      },
+      include: { iconAsset: true },
+    });
+
+    return this.mapBadgeRow(created);
+  }
+
+  async updateBadge(
+    dto: UpdateBadgePayloadDto,
+    actor: ActorContext | null,
+  ): Promise<BadgeCatalogItemDto> {
+    assertAuthorRole(actor);
+
+    const existing = await this.prisma.badge.findUnique({
+      where: { id: dto.badgeId },
+      select: { id: true, code: true },
+    });
+    if (!existing) {
+      throw new RpcException(
+        createServiceError({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: 'Badge tidak ditemukan.',
+        }),
+      );
+    }
+
+    if (dto.code && dto.code !== existing.code) {
+      const duplicate = await this.prisma.badge.findUnique({
+        where: { code: dto.code },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new RpcException(
+          createServiceError({
+            code: 'CONFLICT',
+            httpStatus: 409,
+            message: `Kode badge "${dto.code}" sudah digunakan.`,
+          }),
+        );
+      }
+    }
+
+    if (dto.iconAssetId) {
+      const asset = await this.prisma.asset.findUnique({
+        where: { id: dto.iconAssetId },
+        select: { id: true },
+      });
+      if (!asset) {
+        throw new RpcException(
+          createServiceError({
+            code: 'NOT_FOUND',
+            httpStatus: 404,
+            message: 'Aset ikon badge tidak ditemukan.',
+          }),
+        );
+      }
+    }
+
+    const updated = await this.prisma.badge.update({
+      where: { id: dto.badgeId },
+      data: {
+        ...(dto.code !== undefined ? { code: dto.code } : {}),
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.description !== undefined ? { description: dto.description } : {}),
+        ...(dto.criteria !== undefined
+          ? { criteria: (dto.criteria ?? null) as Prisma.InputJsonValue }
+          : {}),
+        ...(dto.targetValue !== undefined ? { targetValue: dto.targetValue } : {}),
+        ...(dto.iconAssetId !== undefined ? { iconAssetId: dto.iconAssetId } : {}),
+      },
+      include: { iconAsset: true },
+    });
+
+    return this.mapBadgeRow(updated);
+  }
+
+  async deleteBadge(
+    params: BadgeIdParamDto,
+    actor: ActorContext | null,
+  ): Promise<MutationResultDto> {
+    assertAuthorRole(actor);
+
+    const existing = await this.prisma.badge.findUnique({
+      where: { id: params.badgeId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new RpcException(
+        createServiceError({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: 'Badge tidak ditemukan.',
+        }),
+      );
+    }
+
+    await this.prisma.badge.delete({ where: { id: params.badgeId } });
+    return {
+      success: true,
+      id: params.badgeId,
+      message: 'Badge berhasil dihapus.',
+    };
   }
 }
