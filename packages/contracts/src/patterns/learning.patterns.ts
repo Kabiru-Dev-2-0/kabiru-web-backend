@@ -29,6 +29,7 @@ export const LEARNING_PATTERNS = {
   INTERNAL_TEST_GET_HINT_CTX: 'learning.internal.test.getHintContext',
   INTERNAL_EDU_LEVEL_VERIFY: 'learning.internal.educationLevel.verify',
   INTERNAL_CURRICULUM_PROGRESS_MAP: 'learning.internal.curriculum.progressMap',
+  INTERNAL_PRACTICE_TEST_IDS: 'learning.internal.practiceTestIds',
 
   // 6. SMA - Practice Studi Kasus & 7. SMA - Quiz (Student & Teacher Read)
   PRACTICE_LIST_BY_MATERIAL: 'learning.practice.listByMaterial',
@@ -41,9 +42,15 @@ export const LEARNING_PATTERNS = {
   TEST_UPDATE: 'learning.test.update',
   TEST_DELETE: 'learning.test.delete',
 
-  // Katalog Gamifikasi (Challenge & Badge SMA)
+  // Katalog & Authoring Gamifikasi (Misi / Side Quest & Badge)
   CHALLENGE_LIST: 'learning.challenge.list',
+  CHALLENGE_CREATE: 'learning.challenge.create',
+  CHALLENGE_UPDATE: 'learning.challenge.update',
+  CHALLENGE_DELETE: 'learning.challenge.delete',
   BADGE_LIST: 'learning.badge.list',
+  BADGE_CREATE: 'learning.badge.create',
+  BADGE_UPDATE: 'learning.badge.update',
+  BADGE_DELETE: 'learning.badge.delete',
 } as const;
 
 export type LearningPattern = (typeof LEARNING_PATTERNS)[keyof typeof LEARNING_PATTERNS];

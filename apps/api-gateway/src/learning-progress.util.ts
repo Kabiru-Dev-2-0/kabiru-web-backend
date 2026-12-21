@@ -1,4 +1,5 @@
 import type {
+  BadgeCatalogItemDto,
   ChallengeCatalogItemDto,
   ChallengeStudentProgressDto,
   ChallengeTierDto,
@@ -240,7 +241,10 @@ export interface ChallengeUpdateCommand {
 }
 
 export interface QuizChallengeSyncContext {
-  activeChallenges: Pick<ChallengeCatalogItemDto, 'id' | 'type' | 'period' | 'isActive'>[];
+  activeChallenges: Pick<
+    ChallengeCatalogItemDto,
+    'id' | 'type' | 'period' | 'isActive' | 'startsAt' | 'endsAt'
+  >[];
   passed: boolean;
   isFirstCompletion: boolean;
   expEarned: number;
@@ -248,6 +252,26 @@ export interface QuizChallengeSyncContext {
   currentStreak: number;
   isTopicCompletedNow: boolean;
   now?: Date;
+}
+
+/**
+ * Memeriksa apakah waktu saat ini berada dalam rentang event [startsAt, endsAt] (inklusif).
+ */
+export function isWithinEventWindow(
+  startsAt?: string | Date | null,
+  endsAt?: string | Date | null,
+  now: Date = new Date(),
+): boolean {
+  const nowMs = now.getTime();
+  if (startsAt) {
+    const startMs = new Date(startsAt).getTime();
+    if (Number.isFinite(startMs) && nowMs < startMs) return false;
+  }
+  if (endsAt) {
+    const endMs = new Date(endsAt).getTime();
+    if (Number.isFinite(endMs) && nowMs > endMs) return false;
+  }
+  return true;
 }
 
 /**
@@ -262,6 +286,7 @@ export function buildChallengeUpdatesAfterQuiz(
 
   for (const ch of ctx.activeChallenges) {
     if (!ch.isActive) continue;
+    if (!isWithinEventWindow(ch.startsAt, ch.endsAt, now)) continue;
 
     const periodStart = resolveChallengePeriodStart(ch.period, now);
     const periodic = isPeriodicChallenge(ch.period);
@@ -324,6 +349,139 @@ export function buildChallengeUpdatesAfterQuiz(
   }
 
   return updates;
+}
+
+const RANK_TIER_ORDER: Record<string, number> = {
+  perunggu: 1,
+  perak: 2,
+  emas: 3,
+  platinum: 4,
+  diamond: 5,
+};
+
+export interface BadgeAutoAwardEvaluation {
+  directAwardBadgeIds: string[];
+  progressUpdates: Array<{
+    badgeId: string;
+    incrementValue: number;
+    targetValue: number;
+  }>;
+}
+
+/**
+ * Mengevaluasi badge yang layak langsung dianugerahkan atau ditambah progress-nya pasca aktivitas belajar:
+ * 1) Hadiah Tier Misi/Side Quest (ChallengeTier.badgeId ketika bestValue >= threshold).
+ * 2) Badge berbasis Event Otomatis (Badge.criteria.eventType + targetValue + rentang waktu event).
+ */
+export function evaluateBadgeAwardsAfterActivity(ctx: {
+  activeChallenges: ChallengeCatalogItemDto[];
+  updatedChallengeBestValues: ReadonlyMap<string, number>;
+  badgeCatalog: BadgeCatalogItemDto[];
+  educationLevelCode: string;
+  passed: boolean;
+  isFirstCompletion: boolean;
+  totalExp: number | string;
+  currentStreak: number;
+  isTopicCompletedNow: boolean;
+  rankTierName?: string | null;
+  now?: Date;
+}): BadgeAutoAwardEvaluation {
+  const now = ctx.now ?? new Date();
+  const directAwardSet = new Set<string>();
+  const progressUpdates: BadgeAutoAwardEvaluation['progressUpdates'] = [];
+
+  // 1. Hadiah Badge dari Misi / Side Quest yang tier-nya baru tercapai
+  for (const ch of ctx.activeChallenges) {
+    if (!ch.isActive) continue;
+    if (!isWithinEventWindow(ch.startsAt, ch.endsAt, now)) continue;
+    const bestVal = ctx.updatedChallengeBestValues.get(ch.id);
+    if (bestVal === undefined) continue;
+
+    for (const tier of ch.tiers ?? []) {
+      if (bestVal >= tier.threshold && tier.badge?.id) {
+        directAwardSet.add(tier.badge.id);
+      }
+    }
+  }
+
+  // 2. Badge berbasis Event Whitelist pada Badge.criteria
+  const totalExpNum = Number(ctx.totalExp);
+  const currentRankOrder = ctx.rankTierName
+    ? (RANK_TIER_ORDER[ctx.rankTierName.trim().toLowerCase()] ?? 0)
+    : 0;
+
+  for (const badge of ctx.badgeCatalog) {
+    const criteria = badge.criteria as Record<string, unknown> | null;
+    if (!criteria || typeof criteria.eventType !== 'string') continue;
+
+    const eventType = criteria.eventType;
+    if (eventType === 'challenge_reward') continue;
+
+    const reqLevel =
+      typeof criteria.educationLevel === 'string' && criteria.educationLevel.trim()
+        ? criteria.educationLevel.trim().toUpperCase()
+        : null;
+    if (reqLevel && reqLevel !== ctx.educationLevelCode.toUpperCase()) continue;
+
+    const startsAt = typeof criteria.startsAt === 'string' ? criteria.startsAt : null;
+    const endsAt = typeof criteria.endsAt === 'string' ? criteria.endsAt : null;
+    if (!isWithinEventWindow(startsAt, endsAt, now)) continue;
+
+    const targetValue =
+      typeof badge.targetValue === 'number' && badge.targetValue > 0 ? badge.targetValue : 1;
+
+    switch (eventType) {
+      case 'streak': {
+        if (ctx.currentStreak >= targetValue) {
+          directAwardSet.add(badge.id);
+        }
+        break;
+      }
+      case 'total_exp': {
+        if (Number.isFinite(totalExpNum) && totalExpNum >= targetValue) {
+          directAwardSet.add(badge.id);
+        }
+        break;
+      }
+      case 'test_count': {
+        if (ctx.passed && ctx.isFirstCompletion) {
+          progressUpdates.push({
+            badgeId: badge.id,
+            incrementValue: 1,
+            targetValue,
+          });
+        }
+        break;
+      }
+      case 'topic_completion': {
+        if (ctx.passed && ctx.isFirstCompletion && ctx.isTopicCompletedNow) {
+          progressUpdates.push({
+            badgeId: badge.id,
+            incrementValue: 1,
+            targetValue,
+          });
+        }
+        break;
+      }
+      case 'practice_rank': {
+        if (ctx.educationLevelCode.toUpperCase() !== 'SMA') break;
+        const minTierRaw =
+          typeof criteria.minRankTier === 'string'
+            ? criteria.minRankTier.trim().toLowerCase()
+            : '';
+        const requiredOrder = RANK_TIER_ORDER[minTierRaw] ?? 0;
+        if (requiredOrder > 0 && currentRankOrder >= requiredOrder) {
+          directAwardSet.add(badge.id);
+        }
+        break;
+      }
+    }
+  }
+
+  return {
+    directAwardBadgeIds: Array.from(directAwardSet),
+    progressUpdates,
+  };
 }
 
 function normalizeScalar(value: unknown): string {

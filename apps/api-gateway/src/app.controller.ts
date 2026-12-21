@@ -25,6 +25,7 @@ import {
   GAME_PATTERNS,
   LEARNING_PATTERNS,
   SubmitGameResultSchema,
+  SubmitPracticeBodySchema,
   SubmitQuizBodySchema,
   USER_PATTERNS,
   USER_ROLES,
@@ -41,6 +42,7 @@ import {
   type UserRole,
   type LeaderboardEntryDto,
   type LeaderboardResultDto,
+  type BadgeCatalogItemDto,
   type ChallengeCatalogItemDto,
   type PublicUserProfileDto,
   type StudentProfileDto,
@@ -53,6 +55,7 @@ import {
 import {
   buildChallengeUpdatesAfterQuiz,
   computeCurriculumProgress,
+  evaluateBadgeAwardsAfterActivity,
   gradeQuizSubmission,
   mergeChallengesWithProgress,
   QuizGradingValidationError,
@@ -633,6 +636,7 @@ export class AppController {
       sendTo<{
         fullName: string;
         avatarUrl?: string | null;
+        educationLevel?: string | null;
       }>(
         this.userClient,
         USER_PATTERNS.PROFILE_GET,
@@ -707,14 +711,21 @@ export class AppController {
       ),
     ]);
 
-    const profile = resolveStudentDisplayProfile(
-      userProfile,
-      authProfiles?.[0] ?? null,
-    );
+    const authProfile = authProfiles?.[0] ?? null;
+    const studentEducationLevel = (
+      userProfile?.educationLevel ??
+      authProfile?.educationLevel ??
+      null
+    )?.toUpperCase();
+    // Domain Rule: Rank hanya berlaku untuk siswa jenjang SMA
+    const eligibleRanks =
+      studentEducationLevel && studentEducationLevel !== 'SMA' ? [] : ranks;
+
+    const profile = resolveStudentDisplayProfile(userProfile, authProfile);
 
     const data: StudentProfileDto = mapStudentProfile({
       profile,
-      ranks,
+      ranks: eligibleRanks,
       position,
       challenges,
       challengeProgress,
@@ -1186,22 +1197,37 @@ export class AppController {
     const meta = this.buildMeta(headers, actor);
     try {
       const level = testEval.educationLevelCode ?? 'SMA';
-      const activeChallenges = await sendTo<ChallengeCatalogItemDto[]>(
-        this.learningClient,
-        LEARNING_PATTERNS.CHALLENGE_LIST,
-        { level, onlyActive: true },
-        meta,
-        RPC_TIMEOUTS.learningRead,
-      );
+      const [rawChallenges, rawBadges] = await Promise.all([
+        sendTo<ChallengeCatalogItemDto[]>(
+          this.learningClient,
+          LEARNING_PATTERNS.CHALLENGE_LIST,
+          { level, onlyActive: true },
+          meta,
+          RPC_TIMEOUTS.learningRead,
+        ).catch(() => []),
+        sendTo<BadgeCatalogItemDto[]>(
+          this.learningClient,
+          LEARNING_PATTERNS.BADGE_LIST,
+          {},
+          meta,
+          RPC_TIMEOUTS.learningRead,
+        ).catch(() => []),
+      ]);
 
-      if (!Array.isArray(activeChallenges) || activeChallenges.length === 0) {
+      const activeChallenges = Array.isArray(rawChallenges) ? rawChallenges : [];
+      const badgeCatalog = Array.isArray(rawBadges) ? rawBadges : [];
+
+      if (activeChallenges.length === 0 && badgeCatalog.length === 0) {
         return [];
       }
 
       let isTopicCompletedNow = false;
       const hasTopicChallenge = activeChallenges.some((c) => c.type === 'topic_completion');
+      const hasTopicBadge = badgeCatalog.some(
+        (b) => (b.criteria as Record<string, unknown> | null)?.eventType === 'topic_completion',
+      );
       if (
-        hasTopicChallenge &&
+        (hasTopicChallenge || hasTopicBadge) &&
         submissionResult.passed &&
         Boolean(submissionResult.isFirstCompletion)
       ) {
@@ -1225,37 +1251,96 @@ export class AppController {
         isTopicCompletedNow,
       });
 
-      if (commands.length === 0) {
-        return [];
-      }
+      const settled =
+        commands.length > 0
+          ? await Promise.allSettled(
+              commands.map((cmd) =>
+                sendTo<{ bestValue?: number; currentValue?: number }>(
+                  this.progressClient,
+                  PROGRESS_PATTERNS.CHALLENGE_UPDATE,
+                  {
+                    userId: actor.userId,
+                    challengeId: cmd.challengeId,
+                    periodStart: cmd.periodStart,
+                    ...(cmd.incrementValue !== undefined
+                      ? { incrementValue: cmd.incrementValue }
+                      : {}),
+                    ...(cmd.setValue !== undefined ? { setValue: cmd.setValue } : {}),
+                  },
+                  meta,
+                  RPC_TIMEOUTS.progressTransaction,
+                ).then((updated) => ({
+                  challengeId: cmd.challengeId,
+                  periodStart: cmd.periodStart,
+                  bestValue: Number(updated?.bestValue ?? updated?.currentValue ?? 0),
+                })),
+              ),
+            )
+          : [];
 
-      const settled = await Promise.allSettled(
-        commands.map((cmd) =>
-          sendTo<unknown>(
+      const fulfilled = settled
+        .filter(
+          (
+            r,
+          ): r is PromiseFulfilledResult<{
+            challengeId: string;
+            periodStart: string;
+            bestValue: number;
+          }> => r.status === 'fulfilled',
+        )
+        .map((r) => r.value);
+
+      // Auto-award Badge (best-effort & idempotent): hadiah tier misi + milestone event katalog badge
+      const updatedChallengeBestValues = new Map<string, number>(
+        fulfilled.map((item) => [item.challengeId, item.bestValue]),
+      );
+
+      const badgeEvaluation = evaluateBadgeAwardsAfterActivity({
+        activeChallenges,
+        updatedChallengeBestValues,
+        badgeCatalog,
+        educationLevelCode: level,
+        passed: submissionResult.passed,
+        isFirstCompletion: Boolean(submissionResult.isFirstCompletion),
+        totalExp: submissionResult.totalExp,
+        currentStreak: submissionResult.currentStreak ?? 0,
+        isTopicCompletedNow,
+        rankTierName: submissionResult.rank?.tierName ?? null,
+      });
+
+      const badgeOps: Promise<unknown>[] = [
+        ...badgeEvaluation.directAwardBadgeIds.map((badgeId) =>
+          sendTo(
             this.progressClient,
-            PROGRESS_PATTERNS.CHALLENGE_UPDATE,
+            PROGRESS_PATTERNS.BADGE_AWARD,
+            { userId: actor.userId, badgeId },
+            meta,
+            RPC_TIMEOUTS.progressTransaction,
+          ),
+        ),
+        ...badgeEvaluation.progressUpdates.map((upd) =>
+          sendTo(
+            this.progressClient,
+            PROGRESS_PATTERNS.BADGE_UPDATE_PROGRESS,
             {
               userId: actor.userId,
-              challengeId: cmd.challengeId,
-              periodStart: cmd.periodStart,
-              ...(cmd.incrementValue !== undefined ? { incrementValue: cmd.incrementValue } : {}),
-              ...(cmd.setValue !== undefined ? { setValue: cmd.setValue } : {}),
+              badgeId: upd.badgeId,
+              incrementValue: upd.incrementValue,
+              targetValue: upd.targetValue,
             },
             meta,
             RPC_TIMEOUTS.progressTransaction,
-          ).then(() => ({
-            challengeId: cmd.challengeId,
-            periodStart: cmd.periodStart,
-          })),
+          ),
         ),
-      );
+      ];
+      if (badgeOps.length > 0) {
+        await Promise.allSettled(badgeOps);
+      }
 
-      return settled
-        .filter(
-          (r): r is PromiseFulfilledResult<{ challengeId: string; periodStart: string }> =>
-            r.status === 'fulfilled',
-        )
-        .map((r) => r.value);
+      return fulfilled.map(({ challengeId, periodStart }) => ({
+        challengeId,
+        periodStart,
+      }));
     } catch (err) {
       console.warn('[Gateway] Gagal sinkronisasi ProgressChallenge pasca-submit:', err);
       return [];
@@ -1347,6 +1432,7 @@ export class AppController {
     }
 
     // 3. Simpan Submission + Score + Update ProgressTest + Streak + EXP secara atomik di progress-service
+    // Domain Rule: Quiz/Game TIDAK pernah memperbarui Rank (Rank khusus Practice SMA)
     const submissionResult = await sendTo<GameSubmissionResultDto>(
       this.progressClient,
       PROGRESS_PATTERNS.SUBMISSION_CREATE,
@@ -1360,6 +1446,8 @@ export class AppController {
         unit: graded.unit,
         hintsUsed: quizBody.hintsUsed ?? 0,
         durationSeconds: quizBody.durationSeconds ?? 0,
+        sourceType: 'QUIZ',
+        eligibleForRank: false,
         answers:
           quizBody.answers ??
           (quizBody.answer !== undefined ? { submittedAnswer: quizBody.answer } : {}),
@@ -1383,14 +1471,225 @@ export class AppController {
     });
   }
 
+  /**
+   * POST /v1/learning/practices/:testId/submit
+   * Submit hasil latihan Practice studi kasus (KHUSUS jenjang SMA).
+   * Satu-satunya alur yang memperbarui Rank siswa (user_rank) berdasarkan rata-rata MasteryRule.rankPoint.
+   */
+  @Post('learning/practices/:testId/submit')
+  async submitPractice(
+    @Param('testId') testId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+    if (!actor?.userId) {
+      throw new UnauthorizedException({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Autentikasi diperlukan untuk mengirim jawaban practice.',
+        },
+        meta: { requestId },
+      });
+    }
+
+    const parsedBody = SubmitPracticeBodySchema.safeParse(body);
+    if (!parsedBody.success) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message:
+              parsedBody.error.issues[0]?.message ?? 'Payload submit practice tidak valid.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const meta = this.buildMeta(headers, actor);
+
+    // 1. Validasi soal & jenjang siswa secara paralel
+    const [testEval, authProfiles] = await Promise.all([
+      sendTo<TestForEvaluationInternalDto>(
+        this.learningClient,
+        LEARNING_PATTERNS.INTERNAL_TEST_GET_FOR_EVAL,
+        { testId },
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      ),
+      sendTo<PublicUserProfileDto[]>(
+        this.authClient,
+        AUTH_PATTERNS.GET_PUBLIC_PROFILES,
+        { userIds: [actor.userId] },
+        meta,
+        RPC_TIMEOUTS.auth,
+      ).catch(() => []),
+    ]);
+
+    if (testEval.status !== 'published') {
+      throw new HttpException(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Soal practice belum dipublikasikan sehingga tidak dapat dikerjakan.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // Domain Rule 1: Practice & Rank khusus jenjang SMA
+    const studentLevel = authProfiles?.[0]?.educationLevel?.toUpperCase() ?? null;
+    if (
+      testEval.educationLevelCode !== 'SMA' ||
+      (actor.role === 'student' && studentLevel && studentLevel !== 'SMA')
+    ) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'PRACTICE_SMA_ONLY',
+            message: 'Modul Practice dan perolehan Rank hanya diperuntukkan untuk jenjang SMA.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+
+    // Domain Rule 2: Pastikan soal yang disubmit benar-benar soal Practice (bukan Quiz/Game murni)
+    const isPracticeTest =
+      ['case_study', 'code_debugger', 'fill_blank'].includes(testEval.questionType) ||
+      testEval.testCases.length > 0;
+    if (!isPracticeTest) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message:
+              'Soal ini adalah Quiz/Game, bukan soal Practice. Gunakan endpoint submit quiz atau game.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // 2. Ambil seluruh ID soal Practice SMA agar perhitungan rata-rata Rank terisolasi dari Quiz/Game
+    const practiceScope = await sendTo<{ practiceTestIds: string[] }>(
+      this.learningClient,
+      LEARNING_PATTERNS.INTERNAL_PRACTICE_TEST_IDS,
+      {},
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    ).catch(() => ({ practiceTestIds: [testId] }));
+
+    const practiceBody = parsedBody.data;
+    const rubricScore =
+      practiceBody.rubric !== undefined
+        ? Number(
+            (
+              practiceBody.rubric.functionalCorrectness +
+              practiceBody.rubric.structureReadability +
+              practiceBody.rubric.commentsDocumentation +
+              practiceBody.rubric.efficiencyOptimization
+            ).toFixed(2),
+          )
+        : practiceBody.rubricScore !== undefined
+          ? Number(practiceBody.rubricScore.toFixed(2))
+          : Number(((practiceBody.score ?? 0) / 10).toFixed(2));
+    const highestHintLevel = practiceBody.highestHintLevel ?? practiceBody.hintsUsed;
+
+    const submissionResult = await sendTo<GameSubmissionResultDto>(
+      this.progressClient,
+      PROGRESS_PATTERNS.SUBMISSION_CREATE,
+      {
+        userId: actor.userId,
+        testId,
+        maxScore: 100,
+        maxAttempts: testEval.maxAttempts,
+        rubricScore,
+        rawScore: Number((rubricScore * 10).toFixed(2)),
+        rawMax: 100,
+        unit: 'rubric_points',
+        highestHintLevel,
+        hintsUsed: highestHintLevel,
+        durationSeconds: practiceBody.durationSeconds,
+        sourceType: 'CASE_STUDY',
+        eligibleForRank: true,
+        rankMenu: 'PRACTICE_SMA',
+        practiceTestIds: practiceScope.practiceTestIds,
+        answers: {
+          ...(practiceBody.answers ?? {}),
+          language: practiceBody.language,
+          ...(practiceBody.rubric ? { rubric: practiceBody.rubric } : {}),
+          ...(practiceBody.code ? { code: practiceBody.code } : {}),
+          ...(practiceBody.passedTestCases !== undefined
+            ? { passedTestCases: practiceBody.passedTestCases }
+            : {}),
+          ...(practiceBody.totalTestCases !== undefined
+            ? { totalTestCases: practiceBody.totalTestCases }
+            : {}),
+        },
+      },
+      meta,
+      RPC_TIMEOUTS.progressTransaction,
+    );
+
+    const updatedChallenges = await this.syncChallengesAfterQuiz(
+      headers,
+      actor,
+      testEval,
+      submissionResult,
+    );
+
+    return formatSuccessResponse(requestId, {
+      ...submissionResult,
+      updatedChallenges,
+    });
+  }
+
   // Buka Hint Bertingkat (Level 1: pseudocode, Level 2: cloze_code, Level 3: full_code)
+  // Anti-cheat Rank Kabiru: saat siswa membuka hint, level tertinggi langsung dikunci di progress-service.
   @Get('learning/tests/:testId/hints/:level')
-  testHintByLevel(
+  async testHintByLevel(
     @Param('testId') testId: string,
     @Param('level') level: string,
     @Headers() headers: GatewayHeaders,
   ) {
-    return this.learningRead(headers, LEARNING_PATTERNS.TEST_GET_HINT_BY_LEVEL, { testId, level });
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const meta = this.buildMeta(headers, actor);
+
+    const hintResult = await sendTo<unknown>(
+      this.learningClient,
+      LEARNING_PATTERNS.TEST_GET_HINT_BY_LEVEL,
+      { testId, level },
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    const parsedLevel = Number(level);
+    if (
+      actor?.userId &&
+      actor.role === 'student' &&
+      Number.isInteger(parsedLevel) &&
+      parsedLevel >= 1 &&
+      parsedLevel <= 3
+    ) {
+      await sendTo(
+        this.progressClient,
+        PROGRESS_PATTERNS.TEST_RECORD_HINT,
+        { userId: actor.userId, testId, level: parsedLevel },
+        meta,
+        RPC_TIMEOUTS.progressTransaction,
+      ).catch(() => null);
+    }
+
+    return formatSuccessResponse(requestId, hintResult);
   }
 
   @Get('learning/tests/:testId')
@@ -1434,6 +1733,93 @@ export class AppController {
   @Get('learning/badges')
   badges(@Headers() headers: GatewayHeaders) {
     return this.learningRead(headers, LEARNING_PATTERNS.BADGE_LIST, {});
+  }
+
+  @Post('learning/challenges')
+  createChallenge(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.CHALLENGE_CREATE, body);
+  }
+
+  @Patch('learning/challenges/:challengeId')
+  updateChallenge(
+    @Param('challengeId') challengeId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.CHALLENGE_UPDATE, {
+      ...body,
+      challengeId,
+    });
+  }
+
+  @Delete('learning/challenges/:challengeId')
+  deleteChallenge(@Param('challengeId') challengeId: string, @Headers() headers: GatewayHeaders) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.CHALLENGE_DELETE, { challengeId });
+  }
+
+  @Post('learning/badges')
+  createBadge(@Body() body: JsonBody, @Headers() headers: GatewayHeaders) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.BADGE_CREATE, body);
+  }
+
+  @Patch('learning/badges/:badgeId')
+  updateBadge(
+    @Param('badgeId') badgeId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.BADGE_UPDATE, { ...body, badgeId });
+  }
+
+  @Delete('learning/badges/:badgeId')
+  deleteBadge(@Param('badgeId') badgeId: string, @Headers() headers: GatewayHeaders) {
+    return this.learningWrite(headers, LEARNING_PATTERNS.BADGE_DELETE, { badgeId });
+  }
+
+  /**
+   * GET /v1/progress/badges
+   * Daftar badge yang sudah diperoleh siswa yang sedang login (diperkaya katalog badge).
+   */
+  @Get('progress/badges')
+  async getMyBadges(@Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+    if (!actor?.userId) {
+      throw new UnauthorizedException({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Autentikasi diperlukan untuk melihat badge.',
+        },
+        meta: { requestId },
+      });
+    }
+
+    const meta = this.buildMeta(headers, actor);
+    const [earnedRows, catalog] = await Promise.all([
+      sendTo<Array<{ userId: string; badgeId: string; awardedAt: string }>>(
+        this.progressClient,
+        PROGRESS_PATTERNS.BADGE_USER_LIST,
+        { userId: actor.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ).catch(() => []),
+      sendTo<BadgeCatalogItemDto[]>(
+        this.learningClient,
+        LEARNING_PATTERNS.BADGE_LIST,
+        {},
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      ).catch(() => []),
+    ]);
+
+    const catalogById = new Map((catalog ?? []).map((b) => [b.id, b]));
+    const items = (earnedRows ?? []).map((row) => ({
+      badgeId: row.badgeId,
+      awardedAt: row.awardedAt,
+      badge: catalogById.get(row.badgeId) ?? null,
+    }));
+
+    return formatSuccessResponse(requestId, items);
   }
 
   // ==========================================
@@ -1836,6 +2222,7 @@ export class AppController {
     );
 
     // 2. Normalisasi skor & cairkan EXP + Streak di progress-service (dikembalikan ke Host -> kabiru:result)
+    // Domain Rule: Game TIDAK memperbarui Rank (Rank khusus Practice SMA)
     const submissionResult = await sendTo<GameSubmissionResultDto>(
       this.progressClient,
       PROGRESS_PATTERNS.SUBMISSION_CREATE,
@@ -1845,6 +2232,8 @@ export class AppController {
         maxScore: 100,
         maxAttempts: testMeta.maxAttempts,
         testPoints: testMeta.points,
+        sourceType: 'QUIZ',
+        eligibleForRank: false,
       },
       this.buildMeta(headers, actor),
       RPC_TIMEOUTS.progressTransaction,
@@ -1926,6 +2315,100 @@ export class AppController {
     return formatSuccessResponse(requestId, {
       items: enrichedItems,
       pagination: result.pagination,
+    });
+  }
+
+  /**
+   * GET /v1/progress/rank-tiers
+   * Daftar tingkatan Rank (Perunggu, Perak, Emas, Platinum, Diamond — skala 0.00–5.00) khusus modul Practice SMA.
+   */
+  @Get('progress/rank-tiers')
+  getRankTiers(@Headers() headers: GatewayHeaders) {
+    return this.forwardPublic(
+      this.progressClient,
+      headers,
+      PROGRESS_PATTERNS.RANK_TIERS,
+      {},
+      RPC_TIMEOUTS.progressRead,
+    );
+  }
+
+  /**
+   * GET /v1/progress/rank
+   * Mengambil Rank Practice milik siswa yang sedang login (khusus jenjang SMA).
+   * Siswa SD/SMP akan menerima eligible=false & rank=null.
+   */
+  @Get('progress/rank')
+  async getMyRank(@Headers() headers: GatewayHeaders) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+    if (!actor?.userId) {
+      throw new UnauthorizedException({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Autentikasi diperlukan untuk melihat rank.',
+        },
+        meta: { requestId },
+      });
+    }
+
+    const meta = this.buildMeta(headers, actor);
+    const [authProfiles, ranks] = await Promise.all([
+      sendTo<PublicUserProfileDto[]>(
+        this.authClient,
+        AUTH_PATTERNS.GET_PUBLIC_PROFILES,
+        { userIds: [actor.userId] },
+        meta,
+        RPC_TIMEOUTS.auth,
+      ).catch(() => []),
+      sendTo<
+        Array<{
+          menu: string;
+          averagePoint: number | string;
+          rankTier: { id: string; name: string };
+          updatedAt: string;
+        }>
+      >(
+        this.progressClient,
+        PROGRESS_PATTERNS.RANK_LIST,
+        { userId: actor.userId },
+        meta,
+        RPC_TIMEOUTS.progressRead,
+      ),
+    ]);
+
+    const level = authProfiles?.[0]?.educationLevel?.toUpperCase() ?? null;
+    if (actor.role === 'student' && level && level !== 'SMA') {
+      return formatSuccessResponse(requestId, {
+        eligible: false,
+        educationLevel: level,
+        rank: null,
+        ranks: [],
+      });
+    }
+
+    const sortedRanks = [...(ranks ?? [])].sort(
+      (a, b) => Number(b.averagePoint) - Number(a.averagePoint),
+    );
+    const topRank = sortedRanks[0] ?? null;
+
+    return formatSuccessResponse(requestId, {
+      eligible: true,
+      educationLevel: level ?? 'SMA',
+      rank: topRank
+        ? {
+            menu: topRank.menu,
+            averagePoint: Number(topRank.averagePoint),
+            tierName: topRank.rankTier.name,
+            updatedAt: topRank.updatedAt,
+          }
+        : null,
+      ranks: sortedRanks.map((r) => ({
+        menu: r.menu,
+        averagePoint: Number(r.averagePoint),
+        tierName: r.rankTier.name,
+        updatedAt: r.updatedAt,
+      })),
     });
   }
 }

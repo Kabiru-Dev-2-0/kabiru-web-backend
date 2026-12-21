@@ -3,12 +3,14 @@ import { describe, it } from 'node:test';
 import {
   buildChallengeUpdatesAfterQuiz,
   computeCurriculumProgress,
+  evaluateBadgeAwardsAfterActivity,
   gradeQuizSubmission,
   mergeChallengesWithProgress,
   QuizGradingValidationError,
   resolveChallengePeriodStart,
 } from './learning-progress.util';
 import type {
+  BadgeCatalogItemDto,
   ChallengeCatalogItemDto,
   CurriculumProgressMapResponseDto,
   TestForEvaluationInternalDto,
@@ -309,6 +311,149 @@ describe('learning-progress.util', () => {
       assert.deepEqual(updates, [
         { challengeId: 'c-streak', periodStart: '2026-12-14', setValue: 4 },
         { challengeId: 'c-count-daily', periodStart: '2026-12-18', incrementValue: 1 },
+      ]);
+    });
+
+    it('melewati misi event yang belum dimulai atau sudah berakhir (startsAt / endsAt)', () => {
+      const updates = buildChallengeUpdatesAfterQuiz({
+        activeChallenges: [
+          {
+            id: 'c-future',
+            type: 'test_count',
+            period: 'event',
+            isActive: true,
+            startsAt: '2026-12-25T00:00:00.000Z',
+            endsAt: '2026-12-31T23:59:59.000Z',
+          },
+          {
+            id: 'c-expired',
+            type: 'test_count',
+            period: 'event',
+            isActive: true,
+            startsAt: '2026-12-01T00:00:00.000Z',
+            endsAt: '2026-12-10T23:59:59.000Z',
+          },
+          {
+            id: 'c-live',
+            type: 'test_count',
+            period: 'event',
+            isActive: true,
+            startsAt: '2026-12-15T00:00:00.000Z',
+            endsAt: '2026-12-20T23:59:59.000Z',
+          },
+        ],
+        passed: true,
+        isFirstCompletion: true,
+        expEarned: 50,
+        totalExp: 200,
+        currentStreak: 3,
+        isTopicCompletedNow: false,
+        now,
+      });
+
+      assert.equal(updates.length, 1);
+      assert.equal(updates[0]?.challengeId, 'c-live');
+    });
+  });
+
+  describe('evaluateBadgeAwardsAfterActivity', () => {
+    const now = new Date('2026-12-18T10:00:00.000Z');
+
+    it('memberikan badge hadiah tier misi + badge event otomatis (streak, rank SMA, test_count) dan memfilter jadwal/jenjang', () => {
+      const tierBadge: BadgeCatalogItemDto = {
+        id: 'badge-tier-gold',
+        code: 'BADGE_EVENT_GOLD',
+        name: 'Juara Event',
+        description: null,
+        criteria: { eventType: 'challenge_reward' },
+        targetValue: null,
+        iconAsset: null,
+      };
+
+      const activeChallenges: ChallengeCatalogItemDto[] = [
+        {
+          id: 'ch-1',
+          code: 'MISI_PEKAN',
+          type: 'test_count',
+          educationLevelCode: 'SMA',
+          title: 'Misi Pekan Coding',
+          description: null,
+          period: 'weekly',
+          startsAt: '2026-12-15T00:00:00.000Z',
+          endsAt: '2026-12-25T23:59:59.000Z',
+          gameModuleVersionId: null,
+          maxScore: null,
+          isActive: true,
+          tiers: [
+            { id: 't-1', tier: 'gold', threshold: 3, rewardExp: 100, badge: tierBadge },
+          ],
+        },
+      ];
+
+      const badgeCatalog: BadgeCatalogItemDto[] = [
+        tierBadge,
+        {
+          id: 'badge-streak-7',
+          code: 'BADGE_STREAK_7',
+          name: 'Rajin 7 Hari',
+          description: null,
+          criteria: { eventType: 'streak', educationLevel: null },
+          targetValue: 7,
+          iconAsset: null,
+        },
+        {
+          id: 'badge-rank-emas',
+          code: 'BADGE_RANK_EMAS',
+          name: 'Master Practice SMA',
+          description: null,
+          criteria: { eventType: 'practice_rank', educationLevel: 'SMA', minRankTier: 'Emas' },
+          targetValue: null,
+          iconAsset: null,
+        },
+        {
+          id: 'badge-expired',
+          code: 'BADGE_EXPIRED',
+          name: 'Event Lewat',
+          description: null,
+          criteria: {
+            eventType: 'streak',
+            startsAt: '2026-11-01T00:00:00.000Z',
+            endsAt: '2026-11-30T23:59:59.000Z',
+          },
+          targetValue: 1,
+          iconAsset: null,
+        },
+        {
+          id: 'badge-quiz-10',
+          code: 'BADGE_QUIZ_10',
+          name: 'Selesaikan 10 Soal',
+          description: null,
+          criteria: { eventType: 'test_count', educationLevel: 'SMA' },
+          targetValue: 10,
+          iconAsset: null,
+        },
+      ];
+
+      const res = evaluateBadgeAwardsAfterActivity({
+        activeChallenges,
+        updatedChallengeBestValues: new Map([['ch-1', 3]]),
+        badgeCatalog,
+        educationLevelCode: 'SMA',
+        passed: true,
+        isFirstCompletion: true,
+        totalExp: 500,
+        currentStreak: 7,
+        isTopicCompletedNow: false,
+        rankTierName: 'Platinum',
+        now,
+      });
+
+      assert.deepEqual(
+        res.directAwardBadgeIds.sort(),
+        ['badge-rank-emas', 'badge-streak-7', 'badge-tier-gold'],
+      );
+      assert.deepEqual(res.progressUpdates, [
+        { badgeId: 'badge-quiz-10', incrementValue: 1, targetValue: 10 },
       ]);
     });
   });

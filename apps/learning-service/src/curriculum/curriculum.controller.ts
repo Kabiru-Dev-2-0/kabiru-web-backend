@@ -1,6 +1,10 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 import {
+  BadgeIdParamSchema,
+  ChallengeIdParamSchema,
+  CreateBadgeSchema,
+  CreateChallengeSchema,
   CreateMaterialSchema,
   CreateSubjectSchema,
   CreateTestSchema,
@@ -16,6 +20,8 @@ import {
   SubjectIdParamSchema,
   TestIdParamSchema,
   TopicIdParamSchema,
+  UpdateBadgePayloadSchema,
+  UpdateChallengePayloadSchema,
   UpdateMaterialPayloadSchema,
   UpdateSubjectPayloadSchema,
   UpdateTestPayloadSchema,
@@ -202,9 +208,51 @@ export class CurriculumController {
     return this.curriculumService.listChallenges(query);
   }
 
+  @MessagePattern(LEARNING_PATTERNS.CHALLENGE_CREATE)
+  createChallenge(@Payload() payload: unknown) {
+    const data = validateRpcData(CreateChallengeSchema, payload);
+    const actor = extractActor(payload);
+    return this.curriculumService.createChallenge(data, actor);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.CHALLENGE_UPDATE)
+  updateChallenge(@Payload() payload: unknown) {
+    const data = validateRpcData(UpdateChallengePayloadSchema, payload);
+    const actor = extractActor(payload);
+    return this.curriculumService.updateChallenge(data, actor);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.CHALLENGE_DELETE)
+  deleteChallenge(@Payload() payload: unknown) {
+    const params = validateRpcData(ChallengeIdParamSchema, payload);
+    const actor = extractActor(payload);
+    return this.curriculumService.deleteChallenge(params, actor);
+  }
+
   @MessagePattern(LEARNING_PATTERNS.BADGE_LIST)
   listBadges() {
     return this.curriculumService.listBadges();
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.BADGE_CREATE)
+  createBadge(@Payload() payload: unknown) {
+    const data = validateRpcData(CreateBadgeSchema, payload);
+    const actor = extractActor(payload);
+    return this.curriculumService.createBadge(data, actor);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.BADGE_UPDATE)
+  updateBadge(@Payload() payload: unknown) {
+    const data = validateRpcData(UpdateBadgePayloadSchema, payload);
+    const actor = extractActor(payload);
+    return this.curriculumService.updateBadge(data, actor);
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.BADGE_DELETE)
+  deleteBadge(@Payload() payload: unknown) {
+    const params = validateRpcData(BadgeIdParamSchema, payload);
+    const actor = extractActor(payload);
+    return this.curriculumService.deleteBadge(params, actor);
   }
 
   // ==========================================
@@ -229,5 +277,10 @@ export class CurriculumController {
         ? (payload as { data?: CurriculumProgressMapRequestDto }).data
         : (payload as CurriculumProgressMapRequestDto);
     return this.curriculumService.getCurriculumProgressMapInternal(raw ?? {});
+  }
+
+  @MessagePattern(LEARNING_PATTERNS.INTERNAL_PRACTICE_TEST_IDS)
+  getPracticeTestIdsInternal() {
+    return this.curriculumService.getPracticeTestIdsInternal();
   }
 }

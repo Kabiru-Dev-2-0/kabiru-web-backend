@@ -143,4 +143,14 @@ export interface GameSubmissionResultDto {
   currentStreak?: number;
   longestStreak?: number;
   attemptsCount?: number;
+  rank?: {
+    menu: string;
+    averagePoint: number;
+    tierName: string;
+    questionRankPoint?: number;
+    bestQuestionRankPoint?: number;
+    rubricScore?: number;
+    highestHintLevel?: number;
+    hintWeight?: number;
+  } | null;
 }

@@ -3,6 +3,38 @@ import { PrismaService } from '../prisma/prisma.service';
 import { createRpcError } from '../common/rpc-exception.util';
 import { CreateRankTierDto, UpdateRankDto } from './dto/update-rank.dto';
 
+/**
+ * Skala poin Rank Kabiru (Draft Rancangan Rank Kabiru):
+ * Poin soal = bobot hint (2..5) × (nilai rubrik 0..10 / 10) -> rentang 0.00–5.00.
+ */
+export const MAX_RANK_AVERAGE_POINT = 5;
+const MAX_RANK_SCALED_INT = MAX_RANK_AVERAGE_POINT * 100;
+
+export type KabiruRankTierName =
+  | 'Perunggu'
+  | 'Perak'
+  | 'Emas'
+  | 'Platinum'
+  | 'Diamond';
+
+/**
+ * Pemetaan kanonis rata-rata poin (0.00–5.00) ke 5 tier Rank Kabiru:
+ * - < 2.0  -> Perunggu
+ * - 2.0 .. < 3.0 -> Perak
+ * - 3.0 .. < 4.0 -> Emas
+ * - 4.0 .. < 5.0 -> Platinum
+ * - 5.0 -> Diamond
+ */
+export function resolveRankTierNameFromAverage(
+  averagePoint: number,
+): KabiruRankTierName {
+  if (averagePoint >= 5) return 'Diamond';
+  if (averagePoint >= 4) return 'Platinum';
+  if (averagePoint >= 3) return 'Emas';
+  if (averagePoint >= 2) return 'Perak';
+  return 'Perunggu';
+}
+
 @Injectable()
 export class RankService {
   private readonly logger = new Logger(RankService.name);
@@ -70,13 +102,13 @@ export class RankService {
       !Number.isFinite(dto.minAveragePoint) ||
       !Number.isFinite(dto.maxAveragePoint) ||
       dto.minAveragePoint < 0 ||
-      dto.maxAveragePoint > 100 ||
+      dto.maxAveragePoint > MAX_RANK_AVERAGE_POINT ||
       dto.minAveragePoint > dto.maxAveragePoint
     ) {
       throw createRpcError({
         code: 'VALIDATION_ERROR',
         httpStatus: 400,
-        message: 'Rentang rank tier harus berada dalam 0–100 dan minimum tidak boleh melebihi maksimum',
+        message: `Rentang rank tier harus berada dalam 0–${MAX_RANK_AVERAGE_POINT} dan minimum tidak boleh melebihi maksimum`,
       });
     }
 
@@ -124,17 +156,17 @@ export class RankService {
           throw createRpcError({
             code: 'RANK_TIER_GAP',
             httpStatus: 409,
-            message: 'Rank tier tidak boleh meninggalkan gap pada rentang 0–100',
+            message: `Rank tier tidak boleh meninggalkan gap pada rentang 0–${MAX_RANK_AVERAGE_POINT}`,
           });
         }
       }
     }
 
-    if (intervals[0].min !== 0 || intervals[intervals.length - 1].max !== 10000) {
+    if (intervals[0].min !== 0 || intervals[intervals.length - 1].max !== MAX_RANK_SCALED_INT) {
       throw createRpcError({
         code: 'RANK_TIER_GAP',
         httpStatus: 409,
-        message: 'Rank tier harus mencakup rentang 0–100 tanpa gap',
+        message: `Rank tier harus mencakup rentang 0–${MAX_RANK_AVERAGE_POINT} tanpa gap`,
       });
     }
 
@@ -159,16 +191,16 @@ export class RankService {
     if (
       !Number.isFinite(dto.averagePoint) ||
       dto.averagePoint < 0 ||
-      dto.averagePoint > 100
+      dto.averagePoint > MAX_RANK_AVERAGE_POINT
     ) {
       throw createRpcError({
         code: 'VALIDATION_ERROR',
         httpStatus: 400,
-        message: 'averagePoint harus berada dalam rentang 0–100',
+        message: `averagePoint harus berada dalam rentang 0–${MAX_RANK_AVERAGE_POINT}`,
       });
     }
 
-    // Cari rank tier yang cocok berdasarkan rentang point rata-rata
+    // Cari rank tier yang cocok berdasarkan rentang point rata-rata (0.00–5.00)
     const matchedTier = await this.prisma.rankTier.findFirst({
       where: {
         minAveragePoint: {
@@ -177,6 +209,9 @@ export class RankService {
         maxAveragePoint: {
           gte: dto.averagePoint,
         },
+      },
+      orderBy: {
+        minAveragePoint: 'desc',
       },
     });
 
