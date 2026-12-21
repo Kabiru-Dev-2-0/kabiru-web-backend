@@ -42,9 +42,14 @@ import {
   type LeaderboardEntryDto,
   type LeaderboardResultDto,
   type ChallengeCatalogItemDto,
+  type PublicUserProfileDto,
   type StudentProfileDto,
   type OnboardResponse,
 } from '@kabiru/contracts';
+import {
+  enrichLeaderboardEntries,
+  resolveStudentDisplayProfile,
+} from './leaderboard-profile.util';
 import {
   buildChallengeUpdatesAfterQuiz,
   computeCurriculumProgress,
@@ -616,7 +621,8 @@ export class AppController {
     const today = new Date().toISOString().slice(0, 10);
 
     const [
-      profile,
+      userProfile,
+      authProfiles,
       ranks,
       position,
       challenges,
@@ -633,7 +639,14 @@ export class AppController {
         { userId: student.userId },
         meta,
         RPC_TIMEOUTS.user,
-      ),
+      ).catch(() => null),
+      sendTo<PublicUserProfileDto[]>(
+        this.authClient,
+        AUTH_PATTERNS.GET_PUBLIC_PROFILES,
+        { userIds: [student.userId] },
+        meta,
+        RPC_TIMEOUTS.auth,
+      ).catch(() => []),
       sendTo<Array<{
         menu: string;
         averagePoint: number | string;
@@ -693,6 +706,11 @@ export class AppController {
         RPC_TIMEOUTS.progressRead,
       ),
     ]);
+
+    const profile = resolveStudentDisplayProfile(
+      userProfile,
+      authProfiles?.[0] ?? null,
+    );
 
     const data: StudentProfileDto = mapStudentProfile({
       profile,
@@ -1872,41 +1890,38 @@ export class AppController {
     );
 
     const userIds = result.items.map((item) => item.userId);
-    const profiles = userIds.length === 0
-      ? []
-      : await sendTo<
-          Array<{
-            userId: string;
-            fullName: string;
-            avatarUrl?: string | null;
-          }>
-        >(
-          this.userClient,
-          USER_PATTERNS.PROFILE_LIST,
-          { userIds },
-          this.buildMeta(headers, actor),
-          RPC_TIMEOUTS.user,
-        ).catch(() => []);
+    const meta = this.buildMeta(headers, actor);
+    const [userProfiles, authProfiles] =
+      userIds.length === 0
+        ? [[], []]
+        : await Promise.all([
+            sendTo<
+              Array<{
+                userId: string;
+                fullName: string;
+                avatarUrl?: string | null;
+              }>
+            >(
+              this.userClient,
+              USER_PATTERNS.PROFILE_LIST,
+              { userIds },
+              meta,
+              RPC_TIMEOUTS.user,
+            ).catch(() => []),
+            sendTo<PublicUserProfileDto[]>(
+              this.authClient,
+              AUTH_PATTERNS.GET_PUBLIC_PROFILES,
+              { userIds },
+              meta,
+              RPC_TIMEOUTS.auth,
+            ).catch(() => []),
+          ]);
 
-    const profileMap = new Map(
-      (profiles ?? []).map((profile) => [
-        profile.userId,
-        profile,
-      ]),
+    const enrichedItems: LeaderboardEntryDto[] = enrichLeaderboardEntries(
+      result.items,
+      userProfiles,
+      authProfiles,
     );
-
-    const enrichedItems: LeaderboardEntryDto[] =
-      result.items.map((item) => {
-        const profile = profileMap.get(item.userId);
-
-        return {
-          ...item,
-
-          fullName: profile?.fullName ?? null,
-
-          avatarUrl: profile?.avatarUrl ?? null,
-        };
-      });
 
     return formatSuccessResponse(requestId, {
       items: enrichedItems,

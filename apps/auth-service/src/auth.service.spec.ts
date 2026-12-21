@@ -446,4 +446,82 @@ describe('AuthService', () => {
       (err: unknown) => JSON.stringify(err).includes('VALIDATION_ERROR'),
     );
   });
+
+  it('getPublicProfiles: hanya mengembalikan profil publik (tanpa PII), menyaring UUID tidak valid, deduplikasi, dan membatasi batch 100 ID', async () => {
+    const validId1 = '11111111-1111-4111-8111-111111111111';
+    const validId2 = '22222222-2222-4222-8222-222222222222';
+    let queriedIds: string[] = [];
+    let selectedFields: Record<string, boolean> | undefined;
+    let queryCount = 0;
+
+    const prisma = {
+      appUser: {
+        findMany: async (args: {
+          where: { id: { in: string[] }; deletedAt: null };
+          select: Record<string, boolean>;
+        }) => {
+          queryCount += 1;
+          queriedIds = args.where.id.in;
+          selectedFields = args.select;
+          return [
+            {
+              id: validId1,
+              fullName: 'Harmoni Natanael',
+              username: 'harmoni',
+              avatarUrl: 'https://lh3.googleusercontent.com/a/harmoni',
+            },
+          ];
+        },
+      },
+    } as unknown as PrismaService;
+
+    const service = new AuthService(
+      prisma,
+      {} as TokenService,
+      {} as GoogleAuthService,
+      defaultTotp,
+      noopMailer,
+      defaultCrypto,
+    );
+
+    // 1. Short-circuit saat kosong atau semua UUID tidak valid (tidak menyentuh DB)
+    assert.deepEqual(await service.getPublicProfiles({ userIds: [] }), []);
+    assert.deepEqual(
+      await service.getPublicProfiles({ userIds: ['not-a-uuid', '  '] }),
+      [],
+    );
+    assert.equal(queryCount, 0);
+
+    // 2. Deduplikasi + filter UUID valid + verifikasi tidak ada PII di select/output
+    const result = await service.getPublicProfiles({
+      userIds: [validId1, 'invalid-id', ` ${validId1} `, validId2],
+    });
+
+    assert.equal(queryCount, 1);
+    assert.deepEqual(queriedIds, [validId1, validId2]);
+    assert.deepEqual(selectedFields, {
+      id: true,
+      fullName: true,
+      username: true,
+      avatarUrl: true,
+    });
+    assert.deepEqual(result, [
+      {
+        userId: validId1,
+        fullName: 'Harmoni Natanael',
+        username: 'harmoni',
+        avatarUrl: 'https://lh3.googleusercontent.com/a/harmoni',
+      },
+    ]);
+    assert.equal('email' in (result[0] as unknown as Record<string, unknown>), false);
+
+    // 3. Batch cap maksimal 100 UUID untuk mencegah unbounded IN query
+    const overLimitIds = Array.from(
+      { length: 120 },
+      (_, idx) =>
+        `00000000-0000-4000-8000-${String(idx + 1).padStart(12, '0')}`,
+    );
+    await service.getPublicProfiles({ userIds: overLimitIds });
+    assert.equal(queriedIds.length, 100);
+  });
 });
