@@ -16,6 +16,7 @@ import {
   type MfaEnableRequest,
   type MfaSetupRequest,
   type MfaVerifyRequest,
+  type PublicProfilesQueryDto,
   type RefreshRequest,
   type RegisterRequest,
   type UpdateUserRoleRequest,
@@ -96,6 +97,13 @@ export class AppController {
     requireAdmin(rawPayload);
     return this.authService.listUsers(
       unwrapPayload<ListUsersQueryDto>(rawPayload),
+    );
+  }
+
+  @MessagePattern(AUTH_PATTERNS.GET_PUBLIC_PROFILES)
+  getPublicProfiles(@Payload() rawPayload: unknown) {
+    return this.authService.getPublicProfiles(
+      unwrapPayload<PublicProfilesQueryDto>(rawPayload),
     );
   }
 
