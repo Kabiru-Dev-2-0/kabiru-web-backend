@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kabiru Quiz — Benar / Salah</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="game-container">
+      <header class="game-header">
+        <span class="badge">Benar / Salah</span>
+        <span id="score-display" class="score-pill">Skor: 0</span>
+      </header>
+
+      <section class="card">
+        <p class="helper-text">Tentukan apakah pernyataan di bawah ini benar atau salah:</p>
+        <blockquote id="statement-text" class="statement-box">Memuat pernyataan...</blockquote>
+
+        <div class="tf-grid" role="radiogroup" aria-label="Pilihan benar atau salah">
+          <button id="btn-true" type="button" class="tf-btn tf-true" role="radio" aria-checked="false">
+            <span class="tf-icon">✓</span>
+            <span>Benar</span>
+          </button>
+          <button id="btn-false" type="button" class="tf-btn tf-false" role="radio" aria-checked="false">
+            <span class="tf-icon">✕</span>
+            <span>Salah</span>
+          </button>
+        </div>
+
+        <div id="feedback-text" class="feedback" hidden></div>
+        <button id="submit-btn" type="button" class="btn-primary" disabled>Kirim Jawaban</button>
+      </section>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

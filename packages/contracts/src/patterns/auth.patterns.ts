@@ -8,6 +8,7 @@ export const AUTH_PATTERNS = {
   GOOGLE_AUTH: 'auth.google',
   UPDATE_ROLE: 'auth.user.updateRole',
   LIST_USERS: 'auth.user.list',
+  GET_PUBLIC_PROFILES: 'auth.user.publicProfiles',
   ADMIN_CREATE_USER: 'auth.admin.createUser',
   ACTIVATE_ACCOUNT: 'auth.account.activate',
   ADMIN_RESEND_ACTIVATION: 'auth.admin.resendActivation',

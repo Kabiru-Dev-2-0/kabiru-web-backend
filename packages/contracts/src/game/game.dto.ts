@@ -36,6 +36,7 @@ export interface GameModuleListItemDto {
   templateName: string | null;
   status: ModuleStatusDto;
   createdBy: string;
+  isOwner?: boolean;
   latestVersionId: string | null;
   latestVersion: string | null;
   latestVersionStatus: VersionStatusDto | null;
@@ -63,6 +64,7 @@ export interface GameModuleDetailDto {
   templateName: string | null;
   status: ModuleStatusDto;
   createdBy: string;
+  isOwner?: boolean;
   createdAt: string;
   updatedAt: string;
   versions: GameModuleVersionSummaryDto[];
@@ -141,4 +143,14 @@ export interface GameSubmissionResultDto {
   currentStreak?: number;
   longestStreak?: number;
   attemptsCount?: number;
+  rank?: {
+    menu: string;
+    averagePoint: number;
+    tierName: string;
+    questionRankPoint?: number;
+    bestQuestionRankPoint?: number;
+    rubricScore?: number;
+    highestHintLevel?: number;
+    hintWeight?: number;
+  } | null;
 }

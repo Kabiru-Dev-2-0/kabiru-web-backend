@@ -376,6 +376,9 @@ export interface ChallengeCatalogItemDto {
   title: string;
   description: string | null;
   period: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  rule?: Record<string, unknown> | null;
   gameModuleVersionId: string | null;
   maxScore: number | null;
   isActive: boolean;

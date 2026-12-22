@@ -4,7 +4,10 @@ import { ExpSource, MasteryLevel, Prisma, ProgressStatus } from '.prisma/progres
 import type { PrismaService } from '../prisma/prisma.service';
 import {
   computeNextStreak,
+  computePracticeAverageRankPoint,
+  computePracticeQuestionPoint,
   pickBestMastery,
+  resolvePracticeMasteryFromHint,
   SubmissionService,
 } from './submission.service';
 
@@ -365,5 +368,279 @@ describe('SubmissionService (v1.1.0)', () => {
     assert.equal(capturedBestMastery, MasteryLevel.EXPERT);
     assert.equal(res.expEarned, 0);
     assert.equal(res.attemptsCount, 2);
+    assert.equal(res.rank, null);
+  });
+
+  it('Draft Rancangan Rank Kabiru: nilai 8/10 dengan Hint Level 1 -> bobot 4 (COMPETENT) -> poin 3.2 -> tier Emas', async () => {
+    let createdExpSource: ExpSource | null = null;
+    let savedAnswer: Record<string, unknown> | null = null;
+    let upsertedUserRank: {
+      menu: string;
+      averagePoint: Prisma.Decimal;
+      rankTierId: string;
+    } | null = null;
+
+    const prisma = {
+      $transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          submission: {
+            create: async ({ data }: { data: { answer: Record<string, unknown> } }) => {
+              savedAnswer = data.answer;
+              return { id: 'sub-practice-1' };
+            },
+            findMany: async () => [
+              {
+                testId: 'practice-test-1',
+                hintsUsed: 1,
+                answer: {
+                  practiceEvaluation: { questionRankPoint: 3.2 },
+                },
+                score: { finalScore: new Prisma.Decimal(80) },
+              },
+            ],
+          },
+          progressTest: {
+            findUnique: async () => null,
+            upsert: async () => ({}),
+          },
+          masteryRule: {
+            findUnique: async () => ({
+              id: 'rule-comp',
+              mastery: MasteryLevel.COMPETENT,
+              baseExp: 50,
+              expBonus: 20,
+              rankPoint: new Prisma.Decimal('4.00'),
+            }),
+            findMany: async () => [
+              { mastery: MasteryLevel.EXPERT, rankPoint: new Prisma.Decimal('5.00') },
+              { mastery: MasteryLevel.COMPETENT, rankPoint: new Prisma.Decimal('4.00') },
+              { mastery: MasteryLevel.ADVANCE_BEGINNER, rankPoint: new Prisma.Decimal('3.00') },
+              { mastery: MasteryLevel.NOVICE, rankPoint: new Prisma.Decimal('2.00') },
+            ],
+          },
+          expTransaction: {
+            create: async ({ data }: { data: { sourceType: ExpSource } }) => {
+              createdExpSource = data.sourceType;
+              return { id: 'exp-pr-1' };
+            },
+          },
+          userStat: {
+            findUnique: async () => null,
+            upsert: async () => ({
+              userId: 'sma-student-1',
+              totalExp: BigInt(50),
+              currentStreak: 1,
+              longestStreak: 1,
+            }),
+          },
+          dailyActivity: { upsert: async () => ({}) },
+          rankTier: {
+            findFirst: async () => ({
+              id: 'tier-emas',
+              name: 'Emas',
+              minAveragePoint: new Prisma.Decimal('3.00'),
+              maxAveragePoint: new Prisma.Decimal('3.99'),
+            }),
+          },
+          userRank: {
+            upsert: async ({
+              create,
+            }: {
+              create: { menu: string; averagePoint: Prisma.Decimal; rankTierId: string };
+            }) => {
+              upsertedUserRank = create;
+              return create;
+            },
+          },
+          level: { findMany: async () => [{ id: 'lvl-1', name: 'Beginner', minExp: 0 }] },
+        }),
+    } as unknown as PrismaService;
+
+    const service = new SubmissionService(prisma);
+    const res = await service.submitGameTest({
+      userId: 'sma-student-1',
+      testId: 'practice-test-1',
+      rubricScore: 8,
+      rawScore: 80,
+      rawMax: 100,
+      highestHintLevel: 1,
+      sourceType: 'CASE_STUDY',
+      eligibleForRank: true,
+      rankMenu: 'PRACTICE_SMA',
+      practiceTestIds: ['practice-test-1'],
+    });
+
+    assert.equal(createdExpSource, ExpSource.CASE_STUDY);
+    assert.equal(res.mastery, MasteryLevel.COMPETENT);
+    assert.deepEqual(res.rank, {
+      menu: 'PRACTICE_SMA',
+      averagePoint: 3.2,
+      tierName: 'Emas',
+      questionRankPoint: 3.2,
+      bestQuestionRankPoint: 3.2,
+      rubricScore: 8,
+      highestHintLevel: 1,
+      hintWeight: 4,
+    });
+    assert.equal(upsertedUserRank?.rankTierId, 'tier-emas');
+    assert.equal(Number(upsertedUserRank?.averagePoint), 3.2);
+    assert.deepEqual(savedAnswer?.practiceEvaluation, {
+      rubricScore: 8,
+      highestHintLevel: 1,
+      hintWeight: 4,
+      questionRankPoint: 3.2,
+    });
+  });
+
+  it('Anti-Cheat Hint Lock & Kebijakan Retry (Best Point): hint server-side terkunci permanen dan retry mengambil poin tertinggi per soal', async () => {
+    let persistedHintOnRecord = 0;
+    let submittedHintsUsed = 0;
+
+    const prismaRecordMock = {
+      $transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          progressTest: {
+            findUnique: async () => ({ currentHintLevel: 3 }),
+            upsert: async ({ update }: { update: { currentHintLevel: number } }) => {
+              persistedHintOnRecord = update.currentHintLevel;
+              return {};
+            },
+          },
+        }),
+    } as unknown as PrismaService;
+
+    const recordService = new SubmissionService(prismaRecordMock);
+    const lockRes = await recordService.recordHintOpened({
+      userId: 'sma-student-2',
+      testId: 'practice-2',
+      level: 1,
+    });
+    assert.equal(lockRes.currentHintLevel, 3);
+    assert.equal(persistedHintOnRecord, 3);
+
+    // Siswa sudah pernah buka Hint Level 3 di server, lalu mencoba curang kirim highestHintLevel=0 saat submit practice-2 (nilai 10/10 -> bobot tetap 2 -> poin 2.0)
+    // Sementara untuk practice-1 siswa punya riwayat retry 4.0 dan 2.0 -> diambil best 4.0.
+    // Rata-rata 2 soal: (4.0 + 2.0) / 2 = 3.0 -> Emas.
+    const prismaSubmitMock = {
+      $transaction: async (cb: (tx: unknown) => Promise<unknown>) =>
+        cb({
+          submission: {
+            create: async ({ data }: { data: { hintsUsed: number } }) => {
+              submittedHintsUsed = data.hintsUsed;
+              return { id: 'sub-cheat-attempt' };
+            },
+            findMany: async () => [
+              {
+                testId: 'practice-1',
+                hintsUsed: 0,
+                answer: { practiceEvaluation: { questionRankPoint: 4.0 } },
+                score: { finalScore: new Prisma.Decimal(80) },
+              },
+              {
+                testId: 'practice-1',
+                hintsUsed: 3,
+                answer: { practiceEvaluation: { questionRankPoint: 2.0 } },
+                score: { finalScore: new Prisma.Decimal(100) },
+              },
+              {
+                testId: 'practice-2',
+                hintsUsed: 3,
+                answer: { practiceEvaluation: { questionRankPoint: 2.0 } },
+                score: { finalScore: new Prisma.Decimal(100) },
+              },
+            ],
+          },
+          progressTest: {
+            findUnique: async () => ({
+              userId: 'sma-student-2',
+              testId: 'practice-2',
+              bestScore: new Prisma.Decimal(0),
+              bestMastery: MasteryLevel.NOVICE,
+              attemptsCount: 0,
+              wrongAttemptsCount: 0,
+              currentHintLevel: 3,
+              status: ProgressStatus.IN_PROGRESS,
+              expAwardedAt: null,
+            }),
+            upsert: async () => ({}),
+          },
+          masteryRule: {
+            findUnique: async () => ({
+              id: 'rule-nov',
+              mastery: MasteryLevel.NOVICE,
+              baseExp: 10,
+              expBonus: 0,
+              rankPoint: new Prisma.Decimal('2.00'),
+            }),
+            findMany: async () => [
+              { mastery: MasteryLevel.NOVICE, rankPoint: new Prisma.Decimal('2.00') },
+            ],
+          },
+          expTransaction: { create: async () => ({ id: 'exp-pr-2' }) },
+          userStat: {
+            findUnique: async () => null,
+            upsert: async () => ({
+              userId: 'sma-student-2',
+              totalExp: BigInt(10),
+              currentStreak: 1,
+              longestStreak: 1,
+            }),
+          },
+          dailyActivity: { upsert: async () => ({}) },
+          rankTier: {
+            findFirst: async () => ({
+              id: 'tier-emas',
+              name: 'Emas',
+              minAveragePoint: new Prisma.Decimal('3.00'),
+              maxAveragePoint: new Prisma.Decimal('3.99'),
+            }),
+          },
+          userRank: { upsert: async () => ({}) },
+          level: { findMany: async () => [{ id: 'lvl-1', name: 'Beginner', minExp: 0 }] },
+        }),
+    } as unknown as PrismaService;
+
+    const submitService = new SubmissionService(prismaSubmitMock);
+    const res = await submitService.submitGameTest({
+      userId: 'sma-student-2',
+      testId: 'practice-2',
+      rubricScore: 10,
+      rawScore: 100,
+      rawMax: 100,
+      highestHintLevel: 0, // Mencoba klaim 0 hint padahal DB sudah terkunci di 3
+      sourceType: 'CASE_STUDY',
+      eligibleForRank: true,
+      practiceTestIds: ['practice-1', 'practice-2'],
+    });
+
+    assert.equal(submittedHintsUsed, 3);
+    assert.equal(res.mastery, MasteryLevel.NOVICE);
+    assert.equal(res.rank?.highestHintLevel, 3);
+    assert.equal(res.rank?.hintWeight, 2);
+    assert.equal(res.rank?.questionRankPoint, 2);
+    assert.equal(res.rank?.averagePoint, 3);
+    assert.equal(res.rank?.tierName, 'Emas');
+  });
+
+  it('Formula murni Practice: pemetaan Hint -> Mastery (Yang dkk., 2024) & rata-rata presisi tanpa salah bulat ke Diamond', () => {
+    assert.equal(resolvePracticeMasteryFromHint(0), MasteryLevel.EXPERT);
+    assert.equal(resolvePracticeMasteryFromHint(1), MasteryLevel.COMPETENT);
+    assert.equal(resolvePracticeMasteryFromHint(2), MasteryLevel.ADVANCE_BEGINNER);
+    assert.equal(resolvePracticeMasteryFromHint(3), MasteryLevel.NOVICE);
+
+    const sample = computePracticeQuestionPoint(8, 1);
+    assert.equal(sample.hintWeight, 4);
+    assert.equal(sample.questionRankPoint, 3.2);
+
+    const perfect = computePracticeQuestionPoint(10, 0);
+    assert.equal(perfect.hintWeight, 5);
+    assert.equal(perfect.questionRankPoint, 5);
+
+    // 4.995 tidak boleh salah naik ke 5.00 (Diamond), tetap 4.99 (Platinum)
+    assert.equal(computePracticeAverageRankPoint([5.0, 4.99]), 4.99);
+    // 1.995 tidak boleh salah naik ke 2.00 (Perak), tetap 1.99 (Perunggu)
+    assert.equal(computePracticeAverageRankPoint([1.99, 2.0]), 1.99);
+    // Hanya sempurna di semua soal yang mencapai 5.00 (Diamond)
+    assert.equal(computePracticeAverageRankPoint([5.0, 5.0]), 5);
   });
 });

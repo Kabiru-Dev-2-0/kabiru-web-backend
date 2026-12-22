@@ -548,7 +548,7 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
   });
 
   // ==========================================
-  // SEED 8 KATALOG GAME TEMPLATE (PRD Bab 3.1 & 5.4)
+  // SEED 7 KATALOG GAME TEMPLATE (SINKRON MODUL GAMIFIKASI KABIRU)
   // ==========================================
   const gameTemplates = [
     {
@@ -581,7 +581,7 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
     {
       id: 'sorting',
       name: 'Sorting',
-      description: 'Permainan mengurutkan langkah algoritma atau nilai secara berurutan.',
+      description: 'Permainan mengurutkan langkah algoritma atau nilai secara vertikal (drag-and-drop).',
       configSchema: {
         type: 'object',
         required: ['instruction', 'items'],
@@ -604,14 +604,19 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
     {
       id: 'checkbox',
       name: 'Checkbox (Multi-Select)',
-      description: 'Pertanyaan pilihan jamak dengan perhitungan skor proporsional.',
+      description: 'Pertanyaan pilihan jamak dengan lebih dari satu jawaban benar dan skor proporsional.',
       configSchema: {
         type: 'object',
         required: ['question', 'options', 'correctIndices'],
         properties: {
           question: { type: 'string', title: 'Pertanyaan', maxLength: 500 },
-          options: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 8 },
-          correctIndices: { type: 'array', items: { type: 'integer', minimum: 0 }, minItems: 1 },
+          options: { type: 'array', title: 'Opsi Pilihan', items: { type: 'string' }, minItems: 2, maxItems: 8 },
+          correctIndices: {
+            type: 'array',
+            title: 'Indeks Jawaban Benar (mulai dari 0)',
+            items: { type: 'integer', minimum: 0 },
+            minItems: 1,
+          },
         },
       },
       defaultConfig: {
@@ -623,14 +628,14 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
     {
       id: 'fill_blank',
       name: 'Fill in the Blank',
-      description: 'Melengkapi bagian rumpang pada kalimat atau potongan algoritma.',
+      description: 'Melengkapi celah kosong (___) pada kalimat atau potongan kode algoritma.',
       configSchema: {
         type: 'object',
         required: ['prompt', 'blanks'],
         properties: {
           prompt: { type: 'string', title: 'Teks dengan penanda ___', maxLength: 1000 },
-          blanks: { type: 'array', items: { type: 'string' }, minItems: 1 },
-          caseSensitive: { type: 'boolean', default: false },
+          blanks: { type: 'array', title: 'Kunci Jawaban Rumpang', items: { type: 'string' }, minItems: 1 },
+          caseSensitive: { type: 'boolean', title: 'Peka Huruf Besar/Kecil', default: false },
         },
       },
       defaultConfig: {
@@ -642,21 +647,22 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
     {
       id: 'drag_drop',
       name: 'Drag & Drop',
-      description: 'Memasangkan konsep dengan kategori atau definisi yang sesuai.',
+      description: 'Memasangkan item konsep ke kotak kategori atau definisi yang tepat.',
       configSchema: {
         type: 'object',
         required: ['instruction', 'pairs'],
         properties: {
-          instruction: { type: 'string', maxLength: 300 },
+          instruction: { type: 'string', title: 'Instruksi Pencocokan', maxLength: 300 },
           pairs: {
             type: 'array',
+            title: 'Pasangan Item & Target',
             minItems: 2,
             items: {
               type: 'object',
               required: ['item', 'target'],
               properties: {
-                item: { type: 'string' },
-                target: { type: 'string' },
+                item: { type: 'string', title: 'Item' },
+                target: { type: 'string', title: 'Kategori / Target' },
               },
             },
           },
@@ -667,65 +673,22 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
         pairs: [
           { item: 'CPU', target: 'Pemrosesan Instruksi' },
           { item: 'RAM', target: 'Memori Sementara (Volatile)' },
+          { item: 'SSD', target: 'Penyimpanan Permanen Non-Volatile' },
         ],
-      },
-    },
-    {
-      id: 'pattern_painter',
-      name: 'Pattern Painter',
-      description: 'Mewarnai sel grid sesuai pola target untuk melatih pengenalan pola.',
-      configSchema: {
-        type: 'object',
-        required: ['gridSize', 'palette', 'targetGrid'],
-        properties: {
-          gridSize: { type: 'integer', minimum: 2, maximum: 8 },
-          palette: { type: 'array', items: { type: 'string' } },
-          targetGrid: { type: 'array', items: { type: 'integer' } },
-        },
-      },
-      defaultConfig: {
-        gridSize: 3,
-        palette: ['#ffffff', '#0284c7', '#16a34a'],
-        targetGrid: [1, 0, 1, 0, 2, 0, 1, 0, 1],
-      },
-    },
-    {
-      id: 'maze_runner',
-      name: 'Maze Runner',
-      description: 'Menyusun langkah navigasi dari titik awal ke tujuan dengan langkah optimal.',
-      configSchema: {
-        type: 'object',
-        required: ['grid', 'start', 'goal', 'maxSteps'],
-        properties: {
-          grid: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
-          start: { type: 'array', items: { type: 'integer' } },
-          goal: { type: 'array', items: { type: 'integer' } },
-          maxSteps: { type: 'integer', minimum: 1 },
-        },
-      },
-      defaultConfig: {
-        grid: [
-          [0, 0, 1],
-          [1, 0, 0],
-          [0, 0, 0],
-        ],
-        start: [0, 0],
-        goal: [2, 2],
-        maxSteps: 6,
       },
     },
     {
       id: 'code_debugger',
       name: 'Code Debugger',
-      description: 'Menemukan dan memperbaiki baris kode yang mengandung bug logika/sintaks.',
+      description: 'Menemukan baris kode yang mengandung bug lalu menuliskan perbaikan yang tepat.',
       configSchema: {
         type: 'object',
         required: ['language', 'buggyCode', 'bugLine', 'fixedLine'],
         properties: {
-          language: { type: 'string', default: 'python' },
-          buggyCode: { type: 'string', maxLength: 2000 },
-          bugLine: { type: 'integer', minimum: 1 },
-          fixedLine: { type: 'string', maxLength: 300 },
+          language: { type: 'string', title: 'Bahasa Pemrograman', default: 'python' },
+          buggyCode: { type: 'string', title: 'Kode Sumber Bermasalah', maxLength: 2000 },
+          bugLine: { type: 'integer', title: 'Nomor Baris Bug (1-based)', minimum: 1 },
+          fixedLine: { type: 'string', title: 'Kunci Baris Perbaikan', maxLength: 300 },
         },
       },
       defaultConfig: {
@@ -735,17 +698,42 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
         fixedLine: '  return n % 2 == 0',
       },
     },
+    {
+      id: 'true_false',
+      name: 'True / False',
+      description: 'Kuis pernyataan Benar atau Salah lengkap dengan penjelasan umpan balik.',
+      configSchema: {
+        type: 'object',
+        required: ['statement', 'correctAnswer'],
+        properties: {
+          statement: { type: 'string', title: 'Pernyataan', maxLength: 500 },
+          correctAnswer: { type: 'boolean', title: 'Jawaban Benar (centang = Benar, kosong = Salah)', default: true },
+          explanation: { type: 'string', title: 'Penjelasan Jawaban', maxLength: 500 },
+        },
+      },
+      defaultConfig: {
+        statement: 'Binary Search dapat langsung dijalankan dengan akurat pada array yang belum terurut.',
+        correctAnswer: false,
+        explanation: 'Binary Search mewajibkan data sudah dalam kondisi terurut agar pembagian ruang pencarian valid.',
+      },
+    },
   ];
+
+  // Nonaktifkan template legacy di luar 7 modul aktif secara non-destructive
+  await prisma.gameTemplate.updateMany({
+    where: { id: { in: ['pattern_painter', 'maze_runner'] } },
+    data: { isActive: false },
+  });
 
   const sharedThemeSchema = {
     type: 'object',
     title: 'Tema Warna',
     properties: {
-      primaryColor: { type: 'string', title: 'Warna Utama', default: '#0284C7', 'x-ui-widget': 'color' },
-      backgroundColor: { type: 'string', title: 'Warna Latar', default: '#F8FAFC', 'x-ui-widget': 'color' },
+      primaryColor: { type: 'string', title: 'Warna Utama', default: '#277BC0', 'x-ui-widget': 'color' },
+      backgroundColor: { type: 'string', title: 'Warna Latar', default: '#F0F1F3', 'x-ui-widget': 'color' },
       surfaceColor: { type: 'string', title: 'Warna Kartu', default: '#FFFFFF', 'x-ui-widget': 'color' },
-      textColor: { type: 'string', title: 'Warna Teks', default: '#0F172A', 'x-ui-widget': 'color' },
-      accentColor: { type: 'string', title: 'Warna Aksen', default: '#16A34A', 'x-ui-widget': 'color' },
+      textColor: { type: 'string', title: 'Warna Teks', default: '#3A3F48', 'x-ui-widget': 'color' },
+      accentColor: { type: 'string', title: 'Warna Aksen', default: '#00BC7D', 'x-ui-widget': 'color' },
     },
   };
 
@@ -770,11 +758,11 @@ Mengapa tipe data yang *mutable* (seperti \`list\`) tidak bisa dijadikan *key* p
   };
 
   const defaultThemeConfig = {
-    primaryColor: '#0284C7',
-    backgroundColor: '#F8FAFC',
+    primaryColor: '#277BC0',
+    backgroundColor: '#F0F1F3',
     surfaceColor: '#FFFFFF',
-    textColor: '#0F172A',
-    accentColor: '#16A34A',
+    textColor: '#3A3F48',
+    accentColor: '#00BC7D',
   };
 
   const defaultAssetsConfig = {

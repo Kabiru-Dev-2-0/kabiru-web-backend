@@ -24,6 +24,8 @@ import {
   type MfaSetupRequest,
   type MfaSetupResponse,
   type MfaVerifyRequest,
+  type PublicProfilesQueryDto,
+  type PublicUserProfileDto,
   type RefreshRequest,
   type RegisterRequest,
   type UpdateUserRoleRequest,
@@ -418,6 +420,51 @@ export class AuthService {
       isActive: u.isActive,
       createdAt: u.createdAt.toISOString(),
       updatedAt: u.updatedAt.toISOString(),
+    }));
+  }
+
+  /**
+   * Internal Service-to-Service: ambil profil publik minimal (tanpa email/PII)
+   * berdasarkan daftar userIds untuk memperkaya leaderboard & profil siswa saat user-service in-memory kosong.
+   */
+  async getPublicProfiles(
+    payload: Partial<PublicProfilesQueryDto>,
+  ): Promise<PublicUserProfileDto[]> {
+    const uuidPattern =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const rawIds = Array.isArray(payload?.userIds) ? payload.userIds : [];
+    const uniqueIds = Array.from(
+      new Set(
+        rawIds
+          .map((id) => (typeof id === 'string' ? id.trim() : ''))
+          .filter((id) => uuidPattern.test(id)),
+      ),
+    ).slice(0, 100);
+
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+
+    const rows = await this.prisma.appUser.findMany({
+      where: {
+        id: { in: uniqueIds },
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        avatarUrl: true,
+        educationLevel: true,
+      },
+    });
+
+    return rows.map((u) => ({
+      userId: u.id,
+      fullName: u.fullName,
+      username: u.username,
+      avatarUrl: u.avatarUrl,
+      educationLevel: u.educationLevel,
     }));
   }
 

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kabiru Quiz — Fill in the Blank</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="game-container">
+      <header class="game-header">
+        <span class="badge">Isi Rumpang</span>
+        <span id="score-display" class="score-pill">Skor: 0</span>
+      </header>
+
+      <section class="card">
+        <h1 class="instruction">Lengkapi bagian yang kosong berikut dengan tepat</h1>
+        <p id="case-hint" class="helper-text">Tidak peka huruf besar/kecil.</p>
+        <div id="prompt-area" class="prompt-box"></div>
+        <div id="feedback-text" class="feedback" hidden></div>
+        <button id="check-btn" type="button" class="btn-primary" disabled>Periksa Jawaban</button>
+      </section>
+    </main>
+    <script src="script.js"></script>
+  </body>
+</html>

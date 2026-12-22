@@ -57,11 +57,13 @@ async function seed(): Promise<void> {
       `${isoDate(dayOffset).slice(0, 10)}T${String(hour).padStart(2, '0')}:00:00Z`,
     );
 
+  // 5 Rank Tier sesuai Draft Rancangan Rank Kabiru (skala rata-rata poin 0.00–5.00)
   const rankTiers = [
-    { id: '10000000-0000-4000-8000-000000000001', name: 'Bronze', minAveragePoint: new Prisma.Decimal(0), maxAveragePoint: new Prisma.Decimal('59.99') },
-    { id: '10000000-0000-4000-8000-000000000002', name: 'Silver', minAveragePoint: new Prisma.Decimal(60), maxAveragePoint: new Prisma.Decimal('74.99') },
-    { id: '10000000-0000-4000-8000-000000000003', name: 'Gold', minAveragePoint: new Prisma.Decimal(75), maxAveragePoint: new Prisma.Decimal('89.99') },
-    { id: '10000000-0000-4000-8000-000000000004', name: 'Platinum', minAveragePoint: new Prisma.Decimal(90), maxAveragePoint: new Prisma.Decimal(100) },
+    { id: '10000000-0000-4000-8000-000000000001', name: 'Perunggu', minAveragePoint: new Prisma.Decimal('0.00'), maxAveragePoint: new Prisma.Decimal('1.99') },
+    { id: '10000000-0000-4000-8000-000000000002', name: 'Perak', minAveragePoint: new Prisma.Decimal('2.00'), maxAveragePoint: new Prisma.Decimal('2.99') },
+    { id: '10000000-0000-4000-8000-000000000003', name: 'Emas', minAveragePoint: new Prisma.Decimal('3.00'), maxAveragePoint: new Prisma.Decimal('3.99') },
+    { id: '10000000-0000-4000-8000-000000000004', name: 'Platinum', minAveragePoint: new Prisma.Decimal('4.00'), maxAveragePoint: new Prisma.Decimal('4.99') },
+    { id: '10000000-0000-4000-8000-000000000005', name: 'Diamond', minAveragePoint: new Prisma.Decimal('5.00'), maxAveragePoint: new Prisma.Decimal('5.00') },
   ];
   for (const item of rankTiers) {
     await prisma.rankTier.upsert({ where: { id: item.id }, update: item, create: item });
@@ -77,13 +79,15 @@ async function seed(): Promise<void> {
     await prisma.level.upsert({ where: { id: item.id }, update: item, create: item });
   }
 
+  // Bobot penguasaan sesuai Draft Rancangan Rank Kabiru (Yang dkk., 2024 + ketetapan tim):
+  // Tidak buka hint (EXPERT) = 5, Level 1 (COMPETENT) = 4, Level 2 (ADVANCE_BEGINNER) = 3, Level 3 (NOVICE) = 2
   const masteryRules = [
-    { id: '30000000-0000-4000-8000-000000000001', mastery: 'NOVICE', baseExp: 10, expBonus: 0, rankPoint: new Prisma.Decimal(40) },
-    { id: '30000000-0000-4000-8000-000000000002', mastery: 'BEGINNER', baseExp: 20, expBonus: 5, rankPoint: new Prisma.Decimal(60) },
-    { id: '30000000-0000-4000-8000-000000000003', mastery: 'ADVANCE_BEGINNER', baseExp: 30, expBonus: 10, rankPoint: new Prisma.Decimal(70) },
-    { id: '30000000-0000-4000-8000-000000000004', mastery: 'ADVANCE', baseExp: 40, expBonus: 15, rankPoint: new Prisma.Decimal(80) },
-    { id: '30000000-0000-4000-8000-000000000005', mastery: 'COMPETENT', baseExp: 50, expBonus: 20, rankPoint: new Prisma.Decimal(90) },
-    { id: '30000000-0000-4000-8000-000000000006', mastery: 'EXPERT', baseExp: 60, expBonus: 25, rankPoint: new Prisma.Decimal(100) },
+    { id: '30000000-0000-4000-8000-000000000001', mastery: 'NOVICE', baseExp: 10, expBonus: 0, rankPoint: new Prisma.Decimal('2.00') },
+    { id: '30000000-0000-4000-8000-000000000002', mastery: 'BEGINNER', baseExp: 20, expBonus: 5, rankPoint: new Prisma.Decimal('2.50') },
+    { id: '30000000-0000-4000-8000-000000000003', mastery: 'ADVANCE_BEGINNER', baseExp: 30, expBonus: 10, rankPoint: new Prisma.Decimal('3.00') },
+    { id: '30000000-0000-4000-8000-000000000004', mastery: 'ADVANCE', baseExp: 40, expBonus: 15, rankPoint: new Prisma.Decimal('3.50') },
+    { id: '30000000-0000-4000-8000-000000000005', mastery: 'COMPETENT', baseExp: 50, expBonus: 20, rankPoint: new Prisma.Decimal('4.00') },
+    { id: '30000000-0000-4000-8000-000000000006', mastery: 'EXPERT', baseExp: 60, expBonus: 25, rankPoint: new Prisma.Decimal('5.00') },
   ];
   for (const item of masteryRules) {
     await prisma.masteryRule.upsert({ where: { id: item.id }, update: item, create: item });
@@ -99,8 +103,8 @@ async function seed(): Promise<void> {
   }
 
   const userRanks = [
-    { userId: ids.users.user1, menu: 'PYTHON', averagePoint: new Prisma.Decimal('85.50'), rankTierId: rankTiers[2].id, updatedAt },
-    { userId: ids.users.user2, menu: 'PYTHON', averagePoint: new Prisma.Decimal('68.50'), rankTierId: rankTiers[1].id, updatedAt },
+    { userId: ids.users.user1, menu: 'PRACTICE_SMA', averagePoint: new Prisma.Decimal('4.20'), rankTierId: rankTiers[3].id, updatedAt },
+    { userId: ids.users.user2, menu: 'PRACTICE_SMA', averagePoint: new Prisma.Decimal('3.20'), rankTierId: rankTiers[2].id, updatedAt },
   ];
   for (const item of userRanks) {
     await prisma.userRank.upsert({

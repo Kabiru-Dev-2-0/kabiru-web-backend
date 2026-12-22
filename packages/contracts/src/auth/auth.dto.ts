@@ -186,6 +186,18 @@ export interface ListUsersQueryDto {
     userIds?: string[];
 }
 
+export interface PublicProfilesQueryDto {
+    userIds: string[];
+}
+
+export interface PublicUserProfileDto {
+    userId: string;
+    fullName: string;
+    username: string | null;
+    avatarUrl: string | null;
+    educationLevel?: string | null;
+}
+
 export interface OnboardRequest {
     userId: string;
     fullName?: string;

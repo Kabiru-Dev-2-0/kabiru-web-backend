@@ -13,9 +13,11 @@ function safeJsonSerialize(config: Record<string, unknown>): string {
 }
 
 async function tryReadTemplateFile(templateId: string, fileName: string): Promise<string | null> {
-  // Cari di folder src/game-module/templates/{templateId} atau dist/game-module/templates/{templateId}
+  // Cari di dist/ (production Docker) maupun src/ (local dev & bun test)
   const candidates = [
     join(__dirname, templateId, fileName),
+    join(process.cwd(), 'dist', 'game-module', 'templates', templateId, fileName),
+    join(process.cwd(), 'dist', 'src', 'game-module', 'templates', templateId, fileName),
     join(process.cwd(), 'src', 'game-module', 'templates', templateId, fileName),
     join(process.cwd(), 'apps', 'learning-service', 'src', 'game-module', 'templates', templateId, fileName),
   ];
@@ -65,7 +67,7 @@ function buildFallbackTemplateEngine(templateId: string): {
       '  </body>',
       '</html>',
     ].join('\n'),
-    css: ':root{--kabiru-primary:#0284c7;--kabiru-bg:#f8fafc;--kabiru-surface:#ffffff;--kabiru-text:#0f172a;--kabiru-accent:#16a34a;--kabiru-bg-image:none}body{font-family:system-ui,sans-serif;background-color:var(--kabiru-bg);background-image:var(--kabiru-bg-image);background-size:cover;background-position:center;color:var(--kabiru-text);min-height:100vh;padding:24px}.card{max-width:600px;margin:0 auto;background:var(--kabiru-surface);border:1px solid #e2e8f0;border-radius:12px;padding:24px}.btn-primary{margin-top:16px;padding:10px 16px;border:none;border-radius:8px;background:var(--kabiru-primary);color:#fff;font-weight:600;cursor:pointer}',
+    css: ':root{--kabiru-primary:#277bc0;--kabiru-bg:#f0f1f3;--kabiru-surface:#ffffff;--kabiru-text:#3a3f48;--kabiru-accent:#00bc7d;--kabiru-bg-image:none}body{font-family:"Sora",system-ui,sans-serif;background-color:var(--kabiru-bg);background-image:var(--kabiru-bg-image);background-size:cover;background-position:center;color:var(--kabiru-text);min-height:100vh;padding:24px}.card{max-width:600px;margin:0 auto;background:var(--kabiru-surface);border:1.5px solid #d9dde3;border-radius:16px;padding:24px}.btn-primary{margin-top:16px;padding:10px 18px;border:3px solid #2370af;border-radius:10px;background:var(--kabiru-primary);color:#fff;font-weight:700;cursor:pointer;box-shadow:0 5px 0 0 #2370af}',
     js: [
       '(function () {',
       '  var cfg = window.__KABIRU_INITIAL_CONFIG__ || {};',
@@ -124,14 +126,30 @@ function buildFallbackTemplateEngine(templateId: string): {
   };
 }
 
+function isGenericFallbackHtml(html: string): boolean {
+  return html.includes('id="complete-btn"') && html.includes('Selesaikan Tantangan');
+}
+
 export async function resolveTemplateStarterFiles(
   templateId: string,
   dbStarterFiles?: Record<string, unknown> | null,
 ): Promise<{ html: string; css: string; js: string }> {
   const fallback = buildFallbackTemplateEngine(templateId);
-  const fromDbHtml = typeof dbStarterFiles?.html === 'string' && dbStarterFiles.html.trim() ? dbStarterFiles.html : null;
-  const fromDbCss = typeof dbStarterFiles?.css === 'string' && dbStarterFiles.css.trim() ? dbStarterFiles.css : null;
-  const fromDbJs = typeof dbStarterFiles?.js === 'string' && dbStarterFiles.js.trim() ? dbStarterFiles.js : null;
+  const rawDbHtml =
+    typeof dbStarterFiles?.html === 'string' && dbStarterFiles.html.trim() ? dbStarterFiles.html : null;
+  const dbIsGenericFallback = Boolean(rawDbHtml && isGenericFallbackHtml(rawDbHtml));
+
+  // Hormati starterFiles kustom dari DB (FR-21), namun otomatis upgrade ke engine resmi di disk
+  // jika snapshot DB masih berupa fallback generik lama ("Selesaikan Tantangan").
+  const fromDbHtml = dbIsGenericFallback ? null : rawDbHtml;
+  const fromDbCss =
+    !dbIsGenericFallback && typeof dbStarterFiles?.css === 'string' && dbStarterFiles.css.trim()
+      ? dbStarterFiles.css
+      : null;
+  const fromDbJs =
+    !dbIsGenericFallback && typeof dbStarterFiles?.js === 'string' && dbStarterFiles.js.trim()
+      ? dbStarterFiles.js
+      : null;
 
   const html = fromDbHtml ?? (await tryReadTemplateFile(templateId, 'index.html')) ?? fallback.html;
   const css = fromDbCss ?? (await tryReadTemplateFile(templateId, 'style.css')) ?? fallback.css;

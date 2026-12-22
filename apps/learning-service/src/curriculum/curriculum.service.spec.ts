@@ -333,4 +333,76 @@ describe('CurriculumService', () => {
       },
     );
   });
+
+  it('menolak createChallenge dengan CONFLICT (409) jika kode misi sudah digunakan', async () => {
+    const prismaMock = {
+      challenge: {
+        findUnique: async () => ({ id: 'existing-ch' }),
+      },
+    } as unknown as PrismaService;
+
+    const service = new CurriculumService(prismaMock);
+
+    await assert.rejects(
+      () =>
+        service.createChallenge(
+          {
+            code: 'MISI_DUPLIKAT',
+            type: 'test_count',
+            title: 'Misi Duplikat',
+            period: 'weekly',
+            isActive: true,
+            tiers: [{ tier: 'bronze', threshold: 3, rewardExp: 50 }],
+          },
+          { userId: 'teacher-1', role: 'teacher' },
+        ),
+      (err: unknown) => {
+        assert.ok(err instanceof RpcException);
+        const errorPayload = err.getError() as { code: string; httpStatus: number };
+        assert.equal(errorPayload.code, 'CONFLICT');
+        assert.equal(errorPayload.httpStatus, 409);
+        return true;
+      },
+    );
+  });
+
+  it('membuat badge baru dengan konfigurasi event criteria & targetValue melalui createBadge', async () => {
+    let capturedData: any;
+    const prismaMock = {
+      badge: {
+        findUnique: async () => null,
+        create: async (args: { data: any }) => {
+          capturedData = args.data;
+          return {
+            id: 'badge-new-1',
+            code: args.data.code,
+            name: args.data.name,
+            description: args.data.description,
+            criteria: args.data.criteria,
+            targetValue: args.data.targetValue,
+            iconAsset: null,
+          };
+        },
+      },
+    } as unknown as PrismaService;
+
+    const service = new CurriculumService(prismaMock);
+    const created = await service.createBadge(
+      {
+        code: 'BADGE_STREAK_7',
+        name: 'Pejuang 7 Hari',
+        description: 'Aktif belajar 7 hari berturut-turut',
+        criteria: {
+          eventType: 'streak',
+          educationLevel: 'SMA',
+        },
+        targetValue: 7,
+      },
+      { userId: 'admin-1', role: 'admin' },
+    );
+
+    assert.equal(created.code, 'BADGE_STREAK_7');
+    assert.equal(created.targetValue, 7);
+    assert.equal(capturedData.criteria?.eventType, 'streak');
+  });
 });
