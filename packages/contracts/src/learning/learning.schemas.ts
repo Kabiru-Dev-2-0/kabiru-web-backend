@@ -508,6 +508,26 @@ export const UpdateChallengePayloadSchema = ChallengeIdParamSchema.merge(UpdateC
   },
 );
 
+export const SubmitChallengeGameBodySchema = z
+  .object({
+    score: z.number().finite().min(0).max(10_000).optional(),
+    rawScore: z.number().finite().min(0).optional(),
+    rawMax: z.number().finite().positive('rawMax harus lebih besar dari 0').optional(),
+    unit: z.string().trim().max(30).nullable().optional(),
+    hintsUsed: z.number().int().min(0).max(20).default(0),
+    durationSeconds: z.number().int().min(0).max(86_400).default(0),
+    answers: z
+      .record(z.string(), z.unknown())
+      .default({})
+      .refine((val) => isWithinJsonByteLimit(val, MAX_JSONB_BYTES), {
+        message: 'Answers JSON melebihi batas 32 KB',
+      }),
+  })
+  .refine(
+    (d) => d.score !== undefined || (d.rawScore !== undefined && d.rawMax !== undefined),
+    { message: 'Wajib menyertakan score atau pasangan (rawScore dan rawMax)' },
+  );
+
 export type TestIdParamDto = z.infer<typeof TestIdParamSchema>;
 export type GetTestHintParamsDto = z.infer<typeof GetTestHintParamsSchema>;
 export type CreateTestDto = z.infer<typeof CreateTestSchema>;
@@ -515,6 +535,7 @@ export type UpdateTestPayloadDto = z.infer<typeof UpdateTestPayloadSchema>;
 export type ListChallengesQueryDto = z.infer<typeof ListChallengesQuerySchema>;
 export type PracticeRubricDto = z.infer<typeof PracticeRubricSchema>;
 export type SubmitPracticeBodyDto = z.infer<typeof SubmitPracticeBodySchema>;
+export type SubmitChallengeGameBodyDto = z.infer<typeof SubmitChallengeGameBodySchema>;
 export type BadgeCriteriaDto = z.infer<typeof BadgeCriteriaSchema>;
 export type CreateBadgeDto = z.infer<typeof CreateBadgeSchema>;
 export type UpdateBadgePayloadDto = z.infer<typeof UpdateBadgePayloadSchema>;

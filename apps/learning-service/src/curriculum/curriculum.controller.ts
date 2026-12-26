@@ -208,6 +208,12 @@ export class CurriculumController {
     return this.curriculumService.listChallenges(query);
   }
 
+  @MessagePattern(LEARNING_PATTERNS.CHALLENGE_GET_DETAIL)
+  getChallengeDetail(@Payload() payload: unknown) {
+    const params = validateRpcData(ChallengeIdParamSchema, payload);
+    return this.curriculumService.getChallengeDetail(params);
+  }
+
   @MessagePattern(LEARNING_PATTERNS.CHALLENGE_CREATE)
   createChallenge(@Payload() payload: unknown) {
     const data = validateRpcData(CreateChallengeSchema, payload);

@@ -1715,6 +1715,33 @@ export class CurriculumService {
     return rows.map((row) => this.mapChallengeRow(row));
   }
 
+  async getChallengeDetail(params: ChallengeIdParamDto): Promise<ChallengeCatalogItemDto> {
+    const row = await this.prisma.challenge.findUnique({
+      where: { id: params.challengeId },
+      include: {
+        educationLevel: { select: { code: true } },
+        tiers: {
+          orderBy: { threshold: 'asc' },
+          include: {
+            badge: { include: { iconAsset: true } },
+          },
+        },
+      },
+    });
+
+    if (!row) {
+      throw new RpcException(
+        createServiceError({
+          code: 'NOT_FOUND',
+          httpStatus: 404,
+          message: 'Misi / Side Quest tidak ditemukan.',
+        }),
+      );
+    }
+
+    return this.mapChallengeRow(row);
+  }
+
   async createChallenge(
     dto: CreateChallengeDto,
     actor: ActorContext | null,
