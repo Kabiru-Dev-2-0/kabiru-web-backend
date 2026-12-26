@@ -24,6 +24,7 @@ import {
   DEVELOPER_AND_ADMIN_ROLES,
   GAME_PATTERNS,
   LEARNING_PATTERNS,
+  SubmitChallengeGameBodySchema,
   SubmitGameResultSchema,
   SubmitPracticeBodySchema,
   SubmitQuizBodySchema,
@@ -44,6 +45,7 @@ import {
   type LeaderboardResultDto,
   type BadgeCatalogItemDto,
   type ChallengeCatalogItemDto,
+  type ChallengeGameSubmissionResultDto,
   type PublicUserProfileDto,
   type StudentProfileDto,
   type OnboardResponse,
@@ -59,6 +61,7 @@ import {
   gradeQuizSubmission,
   mergeChallengesWithProgress,
   QuizGradingValidationError,
+  resolveChallengePeriodStart,
   type GradedQuizPayload,
   type ProgressChallengeRecordLike,
 } from './learning-progress.util';
@@ -1728,6 +1731,269 @@ export class AppController {
 
     const enriched = mergeChallengesWithProgress(catalog, progressRecords);
     return formatSuccessResponse(requestId, enriched);
+  }
+
+  /**
+   * GET /v1/learning/challenges/:challengeId
+   * Mengambil detail 1 Misi / Side Quest Game beserta progres siswa saat ini (untuk halaman Game/Event di LMS).
+   */
+  @Get('learning/challenges/:challengeId')
+  async challengeDetail(
+    @Param('challengeId') challengeId: string,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, true);
+    const meta = this.buildMeta(headers, actor);
+
+    const challenge = await sendTo<ChallengeCatalogItemDto>(
+      this.learningClient,
+      LEARNING_PATTERNS.CHALLENGE_GET_DETAIL,
+      { challengeId },
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    let progressRecords: ProgressChallengeRecordLike[] = [];
+    if (actor?.userId) {
+      try {
+        progressRecords = await sendTo<ProgressChallengeRecordLike[]>(
+          this.progressClient,
+          PROGRESS_PATTERNS.CHALLENGE_LIST,
+          { userId: actor.userId },
+          meta,
+          RPC_TIMEOUTS.progressRead,
+        );
+      } catch (err) {
+        console.warn('[Gateway] Gagal memuat progress tantangan dari progress-service:', err);
+      }
+    }
+
+    const [enriched] = mergeChallengesWithProgress([challenge], progressRecords);
+    return formatSuccessResponse(requestId, enriched);
+  }
+
+  /**
+   * POST /v1/learning/challenges/:challengeId/submit
+   * Menyimpan hasil permainan Side Quest / Event Game (tanpa relasi ke Material/Test),
+   * mencairkan reward EXP per tier secara anti-farming, memberikan Badge otomatis, dan memperbarui Streak/Level.
+   * Domain Rule: Tidak memperbarui user_rank (Rank khusus Practice SMA).
+   */
+  @Post('learning/challenges/:challengeId/submit')
+  async submitChallengeGame(
+    @Param('challengeId') challengeId: string,
+    @Body() body: JsonBody,
+    @Headers() headers: GatewayHeaders,
+  ) {
+    const requestId = getRequestId(headers);
+    const actor = await this.resolveActor(headers, false);
+    if (!actor) {
+      throw new UnauthorizedException({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Login diperlukan untuk menyimpan hasil Side Quest / Event Game.',
+        },
+        meta: { requestId },
+      });
+    }
+
+    const parsedBody = SubmitChallengeGameBodySchema.safeParse(body);
+    if (!parsedBody.success) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message:
+              parsedBody.error.issues[0]?.message ?? 'Payload hasil Side Quest Game tidak valid.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const meta = this.buildMeta(headers, actor);
+
+    // 1. Ambil definisi Challenge dari learning-service
+    const challenge = await sendTo<ChallengeCatalogItemDto>(
+      this.learningClient,
+      LEARNING_PATTERNS.CHALLENGE_GET_DETAIL,
+      { challengeId },
+      meta,
+      RPC_TIMEOUTS.learningRead,
+    );
+
+    if (!challenge.gameModuleVersionId) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'Misi ini tidak memiliki modul mini-game yang tertaut.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    if (!challenge.isActive) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Misi / Event Game ini sedang tidak aktif.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    const now = new Date();
+    if (challenge.startsAt && now.getTime() < new Date(challenge.startsAt).getTime()) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Event Game ini belum dimulai.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    if (challenge.endsAt && now.getTime() > new Date(challenge.endsAt).getTime()) {
+      throw new HttpException(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Periode Event Game ini sudah berakhir.',
+          },
+          meta: { requestId },
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    // 2. Validasi jenjang jika Challenge dikhususkan untuk jenjang tertentu (hanya untuk siswa)
+    if (actor.role === 'student' && challenge.educationLevelCode) {
+      const [userProfile, authProfiles] = await Promise.all([
+        sendTo<{ educationLevel?: string | null }>(
+          this.userClient,
+          USER_PATTERNS.PROFILE_GET,
+          { userId: actor.userId },
+          meta,
+          RPC_TIMEOUTS.user,
+        ).catch(() => null),
+        sendTo<PublicUserProfileDto[]>(
+          this.authClient,
+          AUTH_PATTERNS.GET_PUBLIC_PROFILES,
+          { userIds: [actor.userId] },
+          meta,
+          RPC_TIMEOUTS.auth,
+        ).catch(() => []),
+      ]);
+
+      const studentLevel = (
+        userProfile?.educationLevel ??
+        authProfiles?.[0]?.educationLevel ??
+        null
+      )?.toUpperCase();
+
+      if (studentLevel && studentLevel !== challenge.educationLevelCode.toUpperCase()) {
+        throw new HttpException(
+          {
+            error: {
+              code: 'FORBIDDEN',
+              message: `Event Game ini khusus untuk jenjang ${challenge.educationLevelCode}.`,
+            },
+            meta: { requestId },
+          },
+          HttpStatus.FORBIDDEN,
+        );
+      }
+    }
+
+    // 3. Eksekusi transaksi submit + anti-farming EXP + Badge di progress-service
+    const periodStart = resolveChallengePeriodStart(challenge.period, now);
+    const result = await sendTo<ChallengeGameSubmissionResultDto>(
+      this.progressClient,
+      PROGRESS_PATTERNS.CHALLENGE_SUBMIT_GAME,
+      {
+        userId: actor.userId,
+        challengeId: challenge.id,
+        periodStart,
+        maxScore: challenge.maxScore ?? 100,
+        score: parsedBody.data.score,
+        rawScore: parsedBody.data.rawScore,
+        rawMax: parsedBody.data.rawMax,
+        unit: parsedBody.data.unit ?? null,
+        tiers: challenge.tiers.map((t) => ({
+          id: t.id,
+          tier: t.tier,
+          threshold: t.threshold,
+          rewardExp: t.rewardExp,
+          badgeId: t.badge?.id ?? null,
+        })),
+      },
+      meta,
+      RPC_TIMEOUTS.progressTransaction,
+    );
+
+    // 4. Lengkapi metadata badge yang baru diraih dari definisi tier challenge
+    const badgeById = new Map(
+      challenge.tiers
+        .filter((t): t is typeof t & { badge: NonNullable<typeof t.badge> } => Boolean(t.badge))
+        .map((t) => [t.badge.id, { id: t.badge.id, code: t.badge.code, name: t.badge.name }]),
+    );
+    const newlyAwardedBadges = (result.newlyAwardedBadgeIds ?? [])
+      .map((id) => badgeById.get(id))
+      .filter((b): b is { id: string; code: string; name: string } => Boolean(b));
+
+    // 5. Best-effort evaluasi badge milestone global (misal total_exp / streak yang baru tercapai)
+    try {
+      const badgeCatalog = await sendTo<BadgeCatalogItemDto[]>(
+        this.learningClient,
+        LEARNING_PATTERNS.BADGE_LIST,
+        {},
+        meta,
+        RPC_TIMEOUTS.learningRead,
+      );
+
+      const milestoneEval = evaluateBadgeAwardsAfterActivity({
+        activeChallenges: [],
+        updatedChallengeBestValues: new Map(),
+        badgeCatalog,
+        educationLevelCode: challenge.educationLevelCode ?? '',
+        passed: result.passed,
+        isFirstCompletion: false,
+        totalExp: result.totalExp,
+        currentStreak: result.currentStreak,
+        isTopicCompletedNow: false,
+        rankTierName: null,
+      });
+
+      const milestoneOps = milestoneEval.directAwardBadgeIds.map((badgeId) =>
+        sendTo(
+          this.progressClient,
+          PROGRESS_PATTERNS.BADGE_AWARD,
+          { userId: actor.userId, badgeId },
+          meta,
+          RPC_TIMEOUTS.progressTransaction,
+        ),
+      );
+      if (milestoneOps.length > 0) {
+        await Promise.allSettled(milestoneOps);
+      }
+    } catch (err) {
+      console.warn('[Gateway] Gagal evaluasi badge milestone pasca Side Quest:', err);
+    }
+
+    return formatSuccessResponse(requestId, {
+      ...result,
+      newlyAwardedBadges,
+    });
   }
 
   @Get('learning/badges')

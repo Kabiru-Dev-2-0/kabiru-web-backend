@@ -44,6 +44,7 @@ export const LEARNING_PATTERNS = {
 
   // Katalog & Authoring Gamifikasi (Misi / Side Quest & Badge)
   CHALLENGE_LIST: 'learning.challenge.list',
+  CHALLENGE_GET_DETAIL: 'learning.challenge.getDetail',
   CHALLENGE_CREATE: 'learning.challenge.create',
   CHALLENGE_UPDATE: 'learning.challenge.update',
   CHALLENGE_DELETE: 'learning.challenge.delete',
