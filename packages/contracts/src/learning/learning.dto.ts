@@ -384,3 +384,43 @@ export interface ChallengeCatalogItemDto {
   isActive: boolean;
   tiers: ChallengeTierDto[];
 }
+
+export interface ChallengeGameUnlockedTierDto {
+  tierId: string;
+  tier: 'bronze' | 'silver' | 'gold';
+  threshold: number;
+  rewardExp: number;
+  badgeId: string | null;
+  newlyUnlocked: boolean;
+}
+
+export interface ChallengeGameAwardedBadgeDto {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface ChallengeGameSubmissionResultDto {
+  challengeId: string;
+  periodStart: string;
+  finalScore: number;
+  bestScore: number;
+  rawScore: number;
+  rawMax: number;
+  maxScore: number;
+  unit: string | null;
+  passed: boolean;
+  expEarned: number;
+  totalExp: number | string;
+  currentLevel: {
+    id: string;
+    name: string;
+    minExp: number;
+  } | null;
+  leveledUp: boolean;
+  currentStreak: number;
+  longestStreak: number;
+  unlockedTiers: ChallengeGameUnlockedTierDto[];
+  newlyAwardedBadgeIds: string[];
+  newlyAwardedBadges?: ChallengeGameAwardedBadgeDto[];
+}

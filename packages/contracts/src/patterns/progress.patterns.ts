@@ -3,6 +3,7 @@ export const PROGRESS_PATTERNS = {
   LEADERBOARD_USER_POSITION: 'progress.leaderboard.userPosition',
   CHALLENGE_LIST: 'progress.challenge.list',
   CHALLENGE_UPDATE: 'progress.challenge.update',
+  CHALLENGE_SUBMIT_GAME: 'progress.challenge.submitGame',
   BADGE_USER_LIST: 'progress.badge.userBadges',
   BADGE_UPDATE_PROGRESS: 'progress.badge.updateProgress',
   BADGE_AWARD: 'progress.badge.award',
