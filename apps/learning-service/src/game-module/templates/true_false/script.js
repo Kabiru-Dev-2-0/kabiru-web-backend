@@ -4,7 +4,7 @@
   var activeConfig = window.__KABIRU_INITIAL_CONFIG__ || {};
   var maxScore = 100;
   var startedAtMs = Date.now();
-  var bgmEl = null;
+  var runtime = window.KabiruRuntime;
 
   var statementEl = document.getElementById('statement-text');
   var btnTrue = document.getElementById('btn-true');
@@ -12,40 +12,6 @@
   var feedbackEl = document.getElementById('feedback-text');
   var submitBtn = document.getElementById('submit-btn');
   var scoreEl = document.getElementById('score-display');
-
-  function applyThemeAndAssets(cfg) {
-    var theme = (cfg && cfg.theme) || {};
-    var assets = (cfg && cfg.assets) || {};
-    var root = document.documentElement.style;
-    if (theme.primaryColor) root.setProperty('--kabiru-primary', theme.primaryColor);
-    if (theme.backgroundColor) root.setProperty('--kabiru-bg', theme.backgroundColor);
-    if (theme.surfaceColor) root.setProperty('--kabiru-surface', theme.surfaceColor);
-    if (theme.textColor) root.setProperty('--kabiru-text', theme.textColor);
-    if (theme.accentColor) root.setProperty('--kabiru-accent', theme.accentColor);
-
-    var bgUrl = assets.backgroundImage && assets.backgroundImage.url ? assets.backgroundImage.url : null;
-    root.setProperty('--kabiru-bg-image', bgUrl ? 'url("' + encodeURI(bgUrl) + '")' : 'none');
-
-    var bgmUrl = assets.bgmAudio && assets.bgmAudio.url ? assets.bgmAudio.url : null;
-    if (bgmUrl) {
-      if (!bgmEl || bgmEl.src !== bgmUrl) {
-        if (bgmEl) bgmEl.pause();
-        bgmEl = new Audio(bgmUrl);
-        bgmEl.loop = true;
-        bgmEl.volume = Number((cfg.gameplay && cfg.gameplay.bgmVolume) ?? 0.5);
-        bgmEl.play().catch(function () {});
-      }
-    } else if (bgmEl) {
-      bgmEl.pause();
-      bgmEl = null;
-    }
-  }
-
-  function playSfx(slot) {
-    var assets = (activeConfig && activeConfig.assets) || {};
-    var url = assets[slot] && assets[slot].url ? assets[slot].url : null;
-    if (url) new Audio(url).play().catch(function () {});
-  }
 
   function selectOption(val) {
     if (submitted) return;
@@ -55,6 +21,7 @@
     btnTrue.setAttribute('aria-checked', val === true ? 'true' : 'false');
     btnFalse.setAttribute('aria-checked', val === false ? 'true' : 'false');
     submitBtn.disabled = false;
+    if (runtime) runtime.notifyCanSubmit(true);
   }
 
   btnTrue.addEventListener('click', function () {
@@ -70,7 +37,6 @@
     selectedValue = null;
     submitted = false;
     startedAtMs = Date.now();
-    applyThemeAndAssets(activeConfig);
 
     var content = activeConfig.content || activeConfig;
     statementEl.textContent = String(
@@ -87,19 +53,21 @@
     feedbackEl.className = 'feedback';
     submitBtn.disabled = true;
     scoreEl.textContent = 'Skor: 0';
+    if (runtime) runtime.notifyCanSubmit(false);
   }
 
-  submitBtn.addEventListener('click', async function () {
+  async function handleSubmit() {
     if (selectedValue === null || submitted) return;
     submitted = true;
     submitBtn.disabled = true;
+    if (runtime) runtime.notifyCanSubmit(false);
     btnTrue.disabled = true;
     btnFalse.disabled = true;
 
     var content = activeConfig.content || activeConfig;
     var expected = Boolean(content.correctAnswer ?? true);
     var isCorrect = selectedValue === expected;
-    playSfx(isCorrect ? 'correctSfx' : 'wrongSfx');
+    if (runtime) runtime.playSfx(activeConfig, isCorrect ? 'correctSfx' : 'wrongSfx');
 
     btnTrue.classList.remove('selected');
     btnFalse.classList.remove('selected');
@@ -133,17 +101,11 @@
         (expected ? 'Benar' : 'Salah') +
         '. ' +
         String(content.explanation || '');
-  });
+  }
 
-  if (window.Kabiru && typeof window.Kabiru.onInit === 'function') {
-    window.Kabiru.onInit(function (payload) {
-      renderGame(payload.config, payload.maxScore);
-    });
-    if (typeof window.Kabiru.onConfigUpdate === 'function') {
-      window.Kabiru.onConfigUpdate(function (payload) {
-        renderGame(payload.config, payload.maxScore);
-      });
-    }
+  submitBtn.addEventListener('click', handleSubmit);
+  if (runtime) {
+    runtime.bindLifecycle({ onRender: renderGame, onSubmit: handleSubmit });
   } else {
     renderGame(activeConfig, maxScore);
   }

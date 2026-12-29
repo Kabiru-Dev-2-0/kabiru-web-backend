@@ -5,7 +5,7 @@
   var activeConfig = window.__KABIRU_INITIAL_CONFIG__ || {};
   var maxScore = 100;
   var startedAtMs = Date.now();
-  var bgmEl = null;
+  var runtime = window.KabiruRuntime;
 
   var langBadgeEl = document.getElementById('lang-badge');
   var codeEditorEl = document.getElementById('code-editor');
@@ -15,40 +15,6 @@
   var feedbackEl = document.getElementById('feedback-text');
   var checkBtn = document.getElementById('check-btn');
   var scoreEl = document.getElementById('score-display');
-
-  function applyThemeAndAssets(cfg) {
-    var theme = (cfg && cfg.theme) || {};
-    var assets = (cfg && cfg.assets) || {};
-    var root = document.documentElement.style;
-    if (theme.primaryColor) root.setProperty('--kabiru-primary', theme.primaryColor);
-    if (theme.backgroundColor) root.setProperty('--kabiru-bg', theme.backgroundColor);
-    if (theme.surfaceColor) root.setProperty('--kabiru-surface', theme.surfaceColor);
-    if (theme.textColor) root.setProperty('--kabiru-text', theme.textColor);
-    if (theme.accentColor) root.setProperty('--kabiru-accent', theme.accentColor);
-
-    var bgUrl = assets.backgroundImage && assets.backgroundImage.url ? assets.backgroundImage.url : null;
-    root.setProperty('--kabiru-bg-image', bgUrl ? 'url("' + encodeURI(bgUrl) + '")' : 'none');
-
-    var bgmUrl = assets.bgmAudio && assets.bgmAudio.url ? assets.bgmAudio.url : null;
-    if (bgmUrl) {
-      if (!bgmEl || bgmEl.src !== bgmUrl) {
-        if (bgmEl) bgmEl.pause();
-        bgmEl = new Audio(bgmUrl);
-        bgmEl.loop = true;
-        bgmEl.volume = Number((cfg.gameplay && cfg.gameplay.bgmVolume) ?? 0.5);
-        bgmEl.play().catch(function () {});
-      }
-    } else if (bgmEl) {
-      bgmEl.pause();
-      bgmEl = null;
-    }
-  }
-
-  function playSfx(slot) {
-    var assets = (activeConfig && activeConfig.assets) || {};
-    var url = assets[slot] && assets[slot].url ? assets[slot].url : null;
-    if (url) new Audio(url).play().catch(function () {});
-  }
 
   function normalizeCodeLine(str) {
     return String(str || '').trim().replace(/\s+/g, ' ');
@@ -93,6 +59,7 @@
         fixInputEl.value = lineText;
         fixInputEl.disabled = false;
         checkBtn.disabled = false;
+        if (runtime) runtime.notifyCanSubmit(true);
         renderCode(bugLine);
         fixInputEl.focus();
       });
@@ -107,7 +74,6 @@
     selectedLine = -1;
     submitted = false;
     startedAtMs = Date.now();
-    applyThemeAndAssets(activeConfig);
 
     var content = activeConfig.content || activeConfig;
     langBadgeEl.textContent = String(content.language || 'python').toUpperCase();
@@ -121,14 +87,16 @@
     feedbackEl.className = 'feedback';
     checkBtn.disabled = true;
     scoreEl.textContent = 'Skor: 0';
+    if (runtime) runtime.notifyCanSubmit(false);
     renderCode(Number(content.bugLine ?? 1));
   }
 
-  checkBtn.addEventListener('click', async function () {
+  async function handleSubmit() {
     if (selectedLine < 1 || submitted) return;
     submitted = true;
     checkBtn.disabled = true;
     fixInputEl.disabled = true;
+    if (runtime) runtime.notifyCanSubmit(false);
 
     var content = activeConfig.content || activeConfig;
     var bugLine = Number(content.bugLine ?? 1);
@@ -142,7 +110,7 @@
     var earnedRaw = (lineMatched ? 1 : 0) + (fixMatched ? 1 : 0);
     var rawMax = 2;
 
-    playSfx(earnedRaw === rawMax ? 'correctSfx' : 'wrongSfx');
+    if (runtime) runtime.playSfx(activeConfig, earnedRaw === rawMax ? 'correctSfx' : 'wrongSfx');
     renderCode(bugLine);
 
     var durationSeconds = Math.max(1, Math.round((Date.now() - startedAtMs) / 1000));
@@ -177,17 +145,11 @@
       feedbackEl.textContent =
         'Bug sebenarnya berada di baris ' + String(bugLine) + '. Perbaikan yang diharapkan: ' + expectedFix.trim();
     }
-  });
+  }
 
-  if (window.Kabiru && typeof window.Kabiru.onInit === 'function') {
-    window.Kabiru.onInit(function (payload) {
-      initGame(payload.config, payload.maxScore);
-    });
-    if (typeof window.Kabiru.onConfigUpdate === 'function') {
-      window.Kabiru.onConfigUpdate(function (payload) {
-        initGame(payload.config, payload.maxScore);
-      });
-    }
+  checkBtn.addEventListener('click', handleSubmit);
+  if (runtime) {
+    runtime.bindLifecycle({ onRender: initGame, onSubmit: handleSubmit });
   } else {
     initGame(activeConfig, maxScore);
   }

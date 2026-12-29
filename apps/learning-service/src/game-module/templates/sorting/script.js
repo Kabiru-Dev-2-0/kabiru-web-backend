@@ -4,49 +4,15 @@
   var activeConfig = window.__KABIRU_INITIAL_CONFIG__ || {};
   var maxScore = 100;
   var startedAtMs = Date.now();
-  var bgmEl = null;
   var draggedIndex = -1;
   var submitted = false;
+  var runtime = window.KabiruRuntime;
 
   var instructionEl = document.getElementById('instruction-text');
   var listEl = document.getElementById('sortable-list');
   var feedbackEl = document.getElementById('feedback-text');
   var checkBtn = document.getElementById('check-btn');
   var scoreEl = document.getElementById('score-display');
-
-  function applyThemeAndAssets(cfg) {
-    var theme = (cfg && cfg.theme) || {};
-    var assets = (cfg && cfg.assets) || {};
-    var root = document.documentElement.style;
-    if (theme.primaryColor) root.setProperty('--kabiru-primary', theme.primaryColor);
-    if (theme.backgroundColor) root.setProperty('--kabiru-bg', theme.backgroundColor);
-    if (theme.surfaceColor) root.setProperty('--kabiru-surface', theme.surfaceColor);
-    if (theme.textColor) root.setProperty('--kabiru-text', theme.textColor);
-    if (theme.accentColor) root.setProperty('--kabiru-accent', theme.accentColor);
-
-    var bgUrl = assets.backgroundImage && assets.backgroundImage.url ? assets.backgroundImage.url : null;
-    root.setProperty('--kabiru-bg-image', bgUrl ? 'url("' + encodeURI(bgUrl) + '")' : 'none');
-
-    var bgmUrl = assets.bgmAudio && assets.bgmAudio.url ? assets.bgmAudio.url : null;
-    if (bgmUrl) {
-      if (!bgmEl || bgmEl.src !== bgmUrl) {
-        if (bgmEl) bgmEl.pause();
-        bgmEl = new Audio(bgmUrl);
-        bgmEl.loop = true;
-        bgmEl.volume = Number((cfg.gameplay && cfg.gameplay.bgmVolume) ?? 0.5);
-        bgmEl.play().catch(function () {});
-      }
-    } else if (bgmEl) {
-      bgmEl.pause();
-      bgmEl = null;
-    }
-  }
-
-  function playSfx(slot) {
-    var assets = (activeConfig && activeConfig.assets) || {};
-    var url = assets[slot] && assets[slot].url ? assets[slot].url : null;
-    if (url) new Audio(url).play().catch(function () {});
-  }
 
   function reorderItems(fromIdx, toIdx) {
     if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
@@ -156,7 +122,6 @@
     maxScore = typeof limitScore === 'number' ? limitScore : 100;
     submitted = false;
     startedAtMs = Date.now();
-    applyThemeAndAssets(activeConfig);
 
     var content = activeConfig.content || activeConfig;
     instructionEl.textContent = String(content.instruction || 'Urutkan langkah-langkah berikut dengan benar:');
@@ -166,13 +131,15 @@
     feedbackEl.className = 'feedback';
     checkBtn.disabled = false;
     scoreEl.textContent = 'Skor: 0';
+    if (runtime) runtime.notifyCanSubmit(correctItems.length > 0);
     renderList();
   }
 
-  checkBtn.addEventListener('click', async function () {
+  async function handleSubmit() {
     if (submitted) return;
     submitted = true;
     checkBtn.disabled = true;
+    if (runtime) runtime.notifyCanSubmit(false);
 
     var matched = 0;
     for (var i = 0; i < correctItems.length; i++) {
@@ -180,7 +147,7 @@
     }
     var rawMax = Math.max(1, correctItems.length);
     var isAllCorrect = matched === correctItems.length;
-    playSfx(isAllCorrect ? 'correctSfx' : 'wrongSfx');
+    if (runtime) runtime.playSfx(activeConfig, isAllCorrect ? 'correctSfx' : 'wrongSfx');
     renderList();
 
     var durationSeconds = Math.max(1, Math.round((Date.now() - startedAtMs) / 1000));
@@ -206,17 +173,11 @@
     feedbackEl.textContent = isAllCorrect
       ? 'Sempurna! Semua ' + String(correctItems.length) + ' langkah sudah berada di urutan yang tepat.'
       : String(matched) + ' dari ' + String(correctItems.length) + ' langkah berada di posisi yang benar.';
-  });
+  }
 
-  if (window.Kabiru && typeof window.Kabiru.onInit === 'function') {
-    window.Kabiru.onInit(function (payload) {
-      initGame(payload.config, payload.maxScore);
-    });
-    if (typeof window.Kabiru.onConfigUpdate === 'function') {
-      window.Kabiru.onConfigUpdate(function (payload) {
-        initGame(payload.config, payload.maxScore);
-      });
-    }
+  checkBtn.addEventListener('click', handleSubmit);
+  if (runtime) {
+    runtime.bindLifecycle({ onRender: initGame, onSubmit: handleSubmit });
   } else {
     initGame(activeConfig, maxScore);
   }

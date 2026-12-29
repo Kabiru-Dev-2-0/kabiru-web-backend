@@ -32,6 +32,25 @@ async function tryReadTemplateFile(templateId: string, fileName: string): Promis
   return null;
 }
 
+export async function loadSharedRuntimeScript(): Promise<string> {
+  const fromDisk = await tryReadTemplateFile('_shared', 'kabiru-runtime.js');
+  if (fromDisk && fromDisk.trim()) {
+    return fromDisk;
+  }
+  return '';
+}
+
+function withSharedRuntime(sharedRuntime: string, scriptJs: string): string {
+  if (!sharedRuntime) return scriptJs;
+  if (scriptJs.includes('window.KabiruRuntime')) {
+    // Jika script sudah meng-embed runtime sendiri, jangan dobel
+    if (scriptJs.includes('/* Kabiru Game Runtime')) {
+      return scriptJs;
+    }
+  }
+  return `${sharedRuntime}\n\n${scriptJs}`;
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -153,7 +172,9 @@ export async function resolveTemplateStarterFiles(
 
   const html = fromDbHtml ?? (await tryReadTemplateFile(templateId, 'index.html')) ?? fallback.html;
   const css = fromDbCss ?? (await tryReadTemplateFile(templateId, 'style.css')) ?? fallback.css;
-  const js = fromDbJs ?? (await tryReadTemplateFile(templateId, 'script.js')) ?? fallback.js;
+  const rawJs = fromDbJs ?? (await tryReadTemplateFile(templateId, 'script.js')) ?? fallback.js;
+  const sharedRuntime = fromDbJs ? '' : await loadSharedRuntimeScript();
+  const js = withSharedRuntime(sharedRuntime, rawJs);
 
   return { html, css, js };
 }
@@ -202,10 +223,11 @@ export async function materializeTemplateFiles(
   const rawHtml = (await tryReadTemplateFile(templateId, 'index.html')) ?? fallback.html;
   const rawCss = (await tryReadTemplateFile(templateId, 'style.css')) ?? fallback.css;
   const rawJs = (await tryReadTemplateFile(templateId, 'script.js')) ?? fallback.js;
+  const sharedRuntime = await loadSharedRuntimeScript();
 
   // Snapshot config guru langsung di-embed secara aman (XSS-escaped) di awal script.js (FR-08)
   const serializedConfig = safeJsonSerialize(config);
-  const materializedJs = `window.__KABIRU_INITIAL_CONFIG__ = ${serializedConfig};\n${rawJs}`;
+  const materializedJs = `window.__KABIRU_INITIAL_CONFIG__ = ${serializedConfig};\n${withSharedRuntime(sharedRuntime, rawJs)}`;
 
   return [
     {

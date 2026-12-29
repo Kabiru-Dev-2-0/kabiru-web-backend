@@ -30,9 +30,11 @@ describe('template-engine.registry (7 Kabiru LMS Game Templates)', () => {
       assert.ok(files.css.includes('#00bc7d'));
       assert.ok(files.css.includes('box-shadow: 0 5px 0 0'));
 
-      // Pastikan integrasi SDK Kabiru & bebas innerHTML (anti-XSS)
+      // Pastikan integrasi SDK Kabiru (via shared KabiruRuntime SSOT) & bebas innerHTML (anti-XSS)
+      assert.ok(files.js.includes('window.KabiruRuntime'));
       assert.ok(files.js.includes('window.Kabiru.onInit'));
       assert.ok(files.js.includes('window.Kabiru.onConfigUpdate'));
+      assert.ok(files.js.includes('window.Kabiru.onSubmitRequest'));
       assert.ok(files.js.includes('window.Kabiru.complete'));
       assert.equal(files.js.includes('innerHTML'), false);
     });

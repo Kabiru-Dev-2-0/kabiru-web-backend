@@ -49,6 +49,7 @@ import { AssetService } from '../storage/asset.service';
 import { R2StorageService } from '../storage/r2-storage.service';
 import {
   buildBlankCustomStarterFiles,
+  loadSharedRuntimeScript,
   materializeTemplateFiles,
   resolveTemplateStarterFiles,
   toStudioFilesArray,
@@ -1379,6 +1380,25 @@ private async sanitizeAndResolveConfig(rawConfig: Record<string, unknown>): Prom
           };
         }),
       );
+
+      // Pastikan modul Custom maupun Published juga otomatis menerima kabiru-runtime.js (SSOT)
+      const hasRuntimeAlready = filesPayload.some(
+        (f) =>
+          f.relativePath === 'kabiru-runtime.js' ||
+          (typeof f.content === 'string' && f.content.includes('/* Kabiru Game Runtime')),
+      );
+      if (!hasRuntimeAlready) {
+        const sharedRuntime = await loadSharedRuntimeScript();
+        if (sharedRuntime) {
+          filesPayload.unshift({
+            relativePath: 'kabiru-runtime.js',
+            isEntrypoint: false,
+            mimeType: 'application/javascript; charset=utf-8',
+            publicUrl: `${baseStorageUrl}kabiru-runtime.js`,
+            content: sharedRuntime,
+          });
+        }
+      }
     }
 
     const entrypointFile =

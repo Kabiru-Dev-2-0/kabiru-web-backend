@@ -17,9 +17,11 @@ export interface ComputedCurriculumProgress {
 }
 
 /**
- * Menghitung hierarki progress siswa secara bottom-up berdasarkan ProgressTest (status = COMPLETED):
+ * Menghitung hierarki progress siswa secara bottom-up berdasarkan ProgressTest:
  * 1. Material: finished = jumlah Test COMPLETED, total = total Test aktif.
- *    Material dianggap selesai bila total > 0 && finished === total.
+ *    Material dianggap selesai bila:
+ *    - semua test berstatus COMPLETED (total > 0 && finished === total), ATAU
+ *    - semua test sudah pernah dikerjakan dan rata-rata bestScore >= passingAverageScore (default 70).
  * 2. Topic: finished = jumlah Material selesai, total = total Material published.
  *    Topic dianggap selesai bila total > 0 && finished === total.
  * 3. Subject: finished = jumlah Topic selesai, total = total Topic published.
@@ -27,6 +29,8 @@ export interface ComputedCurriculumProgress {
 export function computeCurriculumProgress(
   progressMap: CurriculumProgressMapResponseDto,
   completedTestIds: Iterable<string>,
+  testBestScores?: Readonly<Record<string, number>>,
+  passingAverageScore = 70,
 ): ComputedCurriculumProgress {
   const completedSet = new Set(completedTestIds);
   const byMaterial = new Map<string, ProgressSummaryDto>();
@@ -40,18 +44,39 @@ export function computeCurriculumProgress(
     for (const material of topic.materials) {
       const totalTests = material.testIds.length;
       let finishedTests = 0;
+      let attemptedTests = 0;
+      let scoreSum = 0;
+
       for (const testId of material.testIds) {
-        if (completedSet.has(testId)) {
+        const isCompleted = completedSet.has(testId);
+        if (isCompleted) {
           finishedTests += 1;
+        }
+        if (testBestScores && Object.prototype.hasOwnProperty.call(testBestScores, testId)) {
+          attemptedTests += 1;
+          scoreSum += Number(testBestScores[testId] ?? 0);
+        } else if (isCompleted) {
+          attemptedTests += 1;
+          scoreSum += 100;
         }
       }
 
+      const avgScore = totalTests > 0 ? scoreSum / totalTests : 0;
+      const isMaterialPassedByAverage =
+        Boolean(testBestScores) &&
+        totalTests > 0 &&
+        attemptedTests === totalTests &&
+        avgScore >= passingAverageScore;
+
+      const isMaterialFinished =
+        (totalTests > 0 && finishedTests === totalTests) || isMaterialPassedByAverage;
+
       byMaterial.set(material.id, {
-        finished: finishedTests,
+        finished: isMaterialFinished ? totalTests : finishedTests,
         total: totalTests,
       });
 
-      if (totalTests > 0 && finishedTests === totalTests) {
+      if (isMaterialFinished) {
         finishedMaterials += 1;
       }
     }

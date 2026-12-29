@@ -6,7 +6,7 @@
   var activeConfig = window.__KABIRU_INITIAL_CONFIG__ || {};
   var maxScore = 100;
   var startedAtMs = Date.now();
-  var bgmEl = null;
+  var runtime = window.KabiruRuntime;
 
   var caseHintEl = document.getElementById('case-hint');
   var promptAreaEl = document.getElementById('prompt-area');
@@ -14,49 +14,17 @@
   var checkBtn = document.getElementById('check-btn');
   var scoreEl = document.getElementById('score-display');
 
-  function applyThemeAndAssets(cfg) {
-    var theme = (cfg && cfg.theme) || {};
-    var assets = (cfg && cfg.assets) || {};
-    var root = document.documentElement.style;
-    if (theme.primaryColor) root.setProperty('--kabiru-primary', theme.primaryColor);
-    if (theme.backgroundColor) root.setProperty('--kabiru-bg', theme.backgroundColor);
-    if (theme.surfaceColor) root.setProperty('--kabiru-surface', theme.surfaceColor);
-    if (theme.textColor) root.setProperty('--kabiru-text', theme.textColor);
-    if (theme.accentColor) root.setProperty('--kabiru-accent', theme.accentColor);
-
-    var bgUrl = assets.backgroundImage && assets.backgroundImage.url ? assets.backgroundImage.url : null;
-    root.setProperty('--kabiru-bg-image', bgUrl ? 'url("' + encodeURI(bgUrl) + '")' : 'none');
-
-    var bgmUrl = assets.bgmAudio && assets.bgmAudio.url ? assets.bgmAudio.url : null;
-    if (bgmUrl) {
-      if (!bgmEl || bgmEl.src !== bgmUrl) {
-        if (bgmEl) bgmEl.pause();
-        bgmEl = new Audio(bgmUrl);
-        bgmEl.loop = true;
-        bgmEl.volume = Number((cfg.gameplay && cfg.gameplay.bgmVolume) ?? 0.5);
-        bgmEl.play().catch(function () {});
-      }
-    } else if (bgmEl) {
-      bgmEl.pause();
-      bgmEl = null;
-    }
-  }
-
-  function playSfx(slot) {
-    var assets = (activeConfig && activeConfig.assets) || {};
-    var url = assets[slot] && assets[slot].url ? assets[slot].url : null;
-    if (url) new Audio(url).play().catch(function () {});
-  }
-
   function updateSubmitState() {
     if (submitted || inputs.length === 0) {
       checkBtn.disabled = true;
+      if (runtime) runtime.notifyCanSubmit(false);
       return;
     }
     var allFilled = inputs.every(function (inp) {
       return inp.value.trim().length > 0;
     });
     checkBtn.disabled = !allFilled;
+    if (runtime) runtime.notifyCanSubmit(allFilled);
   }
 
   function initGame(config, limitScore) {
@@ -65,7 +33,6 @@
     submitted = false;
     inputs = [];
     startedAtMs = Date.now();
-    applyThemeAndAssets(activeConfig);
 
     var content = activeConfig.content || activeConfig;
     var promptText = String(content.prompt || 'Isi bagian rumpang: ___');
@@ -80,7 +47,10 @@
     promptAreaEl.className = 'prompt-box' + (promptText.indexOf('\n') >= 0 ? ' is-code' : '');
 
     var parts = promptText.split('___');
-    var blankCount = Math.max(parts.length - 1, expectedBlanks.length > 0 && parts.length === 1 ? expectedBlanks.length : 0);
+    var blankCount = Math.max(
+      parts.length - 1,
+      expectedBlanks.length > 0 && parts.length === 1 ? expectedBlanks.length : 0,
+    );
 
     parts.forEach(function (segment, idx) {
       if (segment.length > 0) {
@@ -120,10 +90,11 @@
     updateSubmitState();
   }
 
-  checkBtn.addEventListener('click', async function () {
+  async function handleSubmit() {
     if (submitted) return;
     submitted = true;
     checkBtn.disabled = true;
+    if (runtime) runtime.notifyCanSubmit(false);
 
     var matched = 0;
     var userAnswers = [];
@@ -146,7 +117,7 @@
 
     var rawMax = Math.max(1, expectedBlanks.length || inputs.length);
     var allCorrect = matched === rawMax;
-    playSfx(allCorrect ? 'correctSfx' : 'wrongSfx');
+    if (runtime) runtime.playSfx(activeConfig, allCorrect ? 'correctSfx' : 'wrongSfx');
 
     var durationSeconds = Math.max(1, Math.round((Date.now() - startedAtMs) / 1000));
     if (window.Kabiru && typeof window.Kabiru.complete === 'function') {
@@ -170,17 +141,11 @@
     feedbackEl.textContent = allCorrect
       ? 'Sempurna! Semua isian rumpang sudah tepat.'
       : String(matched) + ' dari ' + String(rawMax) + ' isian benar. Kunci jawaban: ' + expectedBlanks.join(', ');
-  });
+  }
 
-  if (window.Kabiru && typeof window.Kabiru.onInit === 'function') {
-    window.Kabiru.onInit(function (payload) {
-      initGame(payload.config, payload.maxScore);
-    });
-    if (typeof window.Kabiru.onConfigUpdate === 'function') {
-      window.Kabiru.onConfigUpdate(function (payload) {
-        initGame(payload.config, payload.maxScore);
-      });
-    }
+  checkBtn.addEventListener('click', handleSubmit);
+  if (runtime) {
+    runtime.bindLifecycle({ onRender: initGame, onSubmit: handleSubmit });
   } else {
     initGame(activeConfig, maxScore);
   }
