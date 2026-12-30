@@ -36,7 +36,7 @@ const tcpClient = (port: number, host = 'localhost') =>
         {
         provide: 'AI_CLIENT',
         useFactory: () =>
-            tcpClient(Number(env.AI_SERVICE_PORT ?? 4016), env.AI_SERVICE_HOST ?? 'localhost'),
+            tcpClient(Number(env.AI_SERVICE_PORT ?? 4015), env.AI_SERVICE_HOST ?? 'localhost'),
         },
     ],
     exports: ['AUTH_CLIENT', 'USER_CLIENT', 'LEARNING_CLIENT', 'PROGRESS_CLIENT', 'AI_CLIENT'],
