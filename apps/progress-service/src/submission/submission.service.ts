@@ -721,7 +721,10 @@ export class SubmissionService {
   async getCompletedTestIds(dto: {
     userId: string;
     testIds?: string[];
-  }): Promise<{ completedTestIds: string[] }> {
+  }): Promise<{
+    completedTestIds: string[];
+    testBestScores: Record<string, number>;
+  }> {
     if (!dto?.userId) {
       throw createRpcError({
         code: 'VALIDATION_ERROR',
@@ -731,22 +734,32 @@ export class SubmissionService {
     }
 
     if (Array.isArray(dto.testIds) && dto.testIds.length === 0) {
-      return { completedTestIds: [] };
+      return { completedTestIds: [], testBestScores: {} };
     }
 
     const rows = await this.prisma.progressTest.findMany({
       where: {
         userId: dto.userId,
-        status: ProgressStatus.COMPLETED,
         ...(Array.isArray(dto.testIds) && dto.testIds.length > 0
           ? { testId: { in: dto.testIds } }
           : {}),
       },
-      select: { testId: true },
+      select: { testId: true, status: true, bestScore: true },
     });
 
+    const completedTestIds: string[] = [];
+    const testBestScores: Record<string, number> = {};
+
+    for (const row of rows) {
+      testBestScores[row.testId] = Number(row.bestScore ?? 0);
+      if (row.status === ProgressStatus.COMPLETED) {
+        completedTestIds.push(row.testId);
+      }
+    }
+
     return {
-      completedTestIds: rows.map((r) => r.testId),
+      completedTestIds,
+      testBestScores,
     };
   }
 }

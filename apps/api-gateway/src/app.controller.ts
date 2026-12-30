@@ -1000,9 +1000,13 @@ export class AppController {
       );
 
       let completedTestIds: string[] = [];
+      let testBestScores: Record<string, number> = {};
       if (actor?.userId && progressMap.allTestIds.length > 0) {
         try {
-          const completedRes = await sendTo<{ completedTestIds: string[] }>(
+          const completedRes = await sendTo<{
+            completedTestIds: string[];
+            testBestScores?: Record<string, number>;
+          }>(
             this.progressClient,
             PROGRESS_PATTERNS.TEST_COMPLETED_IDS,
             { userId: actor.userId, testIds: progressMap.allTestIds },
@@ -1010,12 +1014,13 @@ export class AppController {
             RPC_TIMEOUTS.progressRead,
           );
           completedTestIds = completedRes?.completedTestIds ?? [];
+          testBestScores = completedRes?.testBestScores ?? {};
         } catch (err) {
           console.warn('[Gateway] Gagal memuat ProgressTest dari progress-service:', err);
         }
       }
 
-      return computeCurriculumProgress(progressMap, completedTestIds);
+      return computeCurriculumProgress(progressMap, completedTestIds, testBestScores);
     } catch (err) {
       console.warn('[Gateway] Gagal memuat progressMap dari learning-service:', err);
       return null;

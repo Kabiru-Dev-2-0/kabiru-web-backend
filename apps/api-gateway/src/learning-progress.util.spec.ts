@@ -62,6 +62,32 @@ describe('learning-progress.util', () => {
       assert.deepEqual(res.byTopic.get('topic-1'), { finished: 1, total: 2 });
       assert.deepEqual(res.bySubject.get('sub-1'), { finished: 0, total: 2 });
     });
+
+    it('menganggap material selesai jika seluruh test dikerjakan dan rata-rata bestScore >= 70', () => {
+      // t1=100, t2=50 -> rata-rata 75 >= 70 meski t2 belum COMPLETED
+      const res = computeCurriculumProgress(progressMap, ['t1'], {
+        t1: 100,
+        t2: 50,
+      });
+
+      assert.deepEqual(res.byMaterial.get('mat-1'), { finished: 2, total: 2 });
+      assert.deepEqual(res.byTopic.get('topic-1'), { finished: 1, total: 2 });
+    });
+
+    it('tidak menganggap material selesai jika rata-rata bestScore < 70 atau ada test belum dikerjakan', () => {
+      const lowAvg = computeCurriculumProgress(progressMap, ['t1'], {
+        t1: 100,
+        t2: 20, // rata-rata 60 < 70
+      });
+      assert.deepEqual(lowAvg.byMaterial.get('mat-1'), { finished: 1, total: 2 });
+      assert.deepEqual(lowAvg.byTopic.get('topic-1'), { finished: 0, total: 2 });
+
+      const unattempted = computeCurriculumProgress(progressMap, ['t1'], {
+        t1: 100, // t2 belum pernah dikerjakan
+      });
+      assert.deepEqual(unattempted.byMaterial.get('mat-1'), { finished: 1, total: 2 });
+      assert.deepEqual(unattempted.byTopic.get('topic-1'), { finished: 0, total: 2 });
+    });
   });
 
   describe('resolveChallengePeriodStart', () => {
