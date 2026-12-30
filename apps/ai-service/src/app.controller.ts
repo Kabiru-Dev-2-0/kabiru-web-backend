@@ -27,30 +27,50 @@ export class AppController {
     return this.ollamaStatus();
   }
 
-  // GEMINI HINT
+  // GEMINI HINT (HTTP)
   @Post('v1/ai/hints')
-  @Post('hints')
   async generateHintHttp(@Body() body: GenerateHintDto) {
     return this.appService.generateHint(body);
   }
 
-  // GEMINI CHATBOT (RAG)
+  @Post('hints')
+  async generateHintHttpAlias(@Body() body: GenerateHintDto) {
+    return this.appService.generateHint(body);
+  }
+
+  // GEMINI CHATBOT (RAG - HTTP)
   @Post('v1/ai/chat')
-  @Post('chat')
   async generateChatHttp(@Body() body: GenerateChatDto) {
     return this.appService.generateChat(body);
   }
 
-  // TCP Microservice message patterns (for internal service-to-service communication)
-  @MessagePattern({ cmd: 'health' })
-  @MessagePattern('ai.health')
+  @Post('chat')
+  async generateChatHttpAlias(@Body() body: GenerateChatDto) {
+    return this.appService.generateChat(body);
+  }
+
+  // TCP Microservice message patterns (1 pattern per method)
   @MessagePattern('ai.health.check')
+  healthCheckTcp() {
+    return this.health();
+  }
+
+  @MessagePattern('ai.health')
+  healthTcpAlias() {
+    return this.health();
+  }
+
+  @MessagePattern({ cmd: 'health' })
   health() {
     return { status: 'ok', service: 'ai-service', timestamp: new Date().toISOString() };
   }
 
-  @MessagePattern({ cmd: 'generate' })
   @MessagePattern('ai.generate')
+  async generateTcp(@Payload() payload: any) {
+    return this.generate(payload);
+  }
+
+  @MessagePattern({ cmd: 'generate' })
   async generate(@Payload() payload: any) {
     const data =
       payload && typeof payload === 'object' && 'data' in payload && payload.data
@@ -61,12 +81,32 @@ export class AppController {
     return this.appService.generate(prompt, systemContext);
   }
 
-  @MessagePattern({ cmd: 'submit' })
-  @MessagePattern({ cmd: 'submit_code' })
-  @MessagePattern({ cmd: 'submitCode' })
   @MessagePattern('ai.submit')
+  async submitCodeTcp(@Payload() payload: any) {
+    return this.submitCode(payload);
+  }
+
   @MessagePattern('ai.submit_code')
+  async submitCodeTcpSnake(@Payload() payload: any) {
+    return this.submitCode(payload);
+  }
+
   @MessagePattern('ai.submitCode')
+  async submitCodeTcpCamel(@Payload() payload: any) {
+    return this.submitCode(payload);
+  }
+
+  @MessagePattern({ cmd: 'submit' })
+  async submitCodeCmd(@Payload() payload: any) {
+    return this.submitCode(payload);
+  }
+
+  @MessagePattern({ cmd: 'submit_code' })
+  async submitCodeCmdSnake(@Payload() payload: any) {
+    return this.submitCode(payload);
+  }
+
+  @MessagePattern({ cmd: 'submitCode' })
   async submitCode(@Payload() payload: any) {
     const data =
       payload && typeof payload === 'object' && 'data' in payload && payload.data
@@ -90,15 +130,18 @@ export class AppController {
     );
   }
 
-  @MessagePattern({ cmd: 'ollama_status' })
   @MessagePattern('ai.ollama.status')
+  async ollamaStatusTcp() {
+    return this.ollamaStatus();
+  }
+
+  @MessagePattern({ cmd: 'ollama_status' })
   async ollamaStatus() {
     return this.appService.checkOllamaConnection();
   }
 
-  /// GEMINI HINT (TCP CONTRACT)
+  // GEMINI HINT (TCP CONTRACT)
   @MessagePattern('ai.hint.generate')
-  @MessagePattern({ cmd: 'ai.hint.generate' })
   async generateHintTcp(@Payload() payload: any) {
     const data =
       payload && typeof payload === 'object' && 'data' in payload && payload.data
@@ -111,9 +154,13 @@ export class AppController {
     });
   }
 
-  /// GEMINI CHATBOT (TCP CONTRACT)
+  @MessagePattern({ cmd: 'ai.hint.generate' })
+  async generateHintTcpCmd(@Payload() payload: any) {
+    return this.generateHintTcp(payload);
+  }
+
+  // GEMINI CHATBOT (TCP CONTRACT)
   @MessagePattern('ai.chat.generate')
-  @MessagePattern({ cmd: 'ai.chat.generate' })
   async generateChatTcp(@Payload() payload: any) {
     const data =
       payload && typeof payload === 'object' && 'data' in payload && payload.data
@@ -124,5 +171,10 @@ export class AppController {
       ...data,
       userId: data?.userId ?? actorUserId,
     });
+  }
+
+  @MessagePattern({ cmd: 'ai.chat.generate' })
+  async generateChatTcpCmd(@Payload() payload: any) {
+    return this.generateChatTcp(payload);
   }
 }
